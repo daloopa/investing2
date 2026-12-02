@@ -1,73 +1,66 @@
 # Daloopa Financial Analysis Toolkit
 
-This is a financial analysis toolkit powered by Daloopa's institutional-grade financial data, designed for hedge fund analysts doing fundamental equity research.
+This is a financial analysis toolkit powered by Daloopa's institutional-grade financial data, designed for analysts doing fundamental equity research and investment banking work.
 
 ## Analyst Context
 - Perspective: long/short equity, fundamental analysis
-- Data source: Daloopa MCP server (SEC filings, earnings, financial statements)
-- Market data: MCP-first (use whatever market data MCP the user has configured), fallback to `infra/market_data.py`
-- Consensus estimates: optional (when available, adds beat/miss and forward context)
+- Data source: Daloopa MCP server (fundamentals, KPIs, filings and transcripts, stock prices, optional expert calls)
+- Other market data (beta, risk-free rate, consensus): optional, from whatever the user has configured; see `.claude/skills/data-access.md` Section 2
 - All analysis should be thorough, data-driven, and cite sources
-- Follow `design-system.md` for number formatting, analytical density, and styling
+
+## Shared References
+Every skill reads the references it names before starting. They live in `.claude/skills/`:
+
+| File | Covers |
+|---|---|
+| `data-access.md` | Tools, standard company setup, periods, prices, citations, firm attribution, knowledge base, skill map and reuse, tool behavior |
+| `design-system.md` | Number formats, tables, commentary, report structure, bottom-line block, charts, final checks, typography |
+| `report-template.html` | The HTML/CSS template every HTML report is written from |
+| `kpi-taxonomy.md` | Operating KPIs by business model |
+| `valuation-conventions.md` | Share count, enterprise value bridge, multiples, free cash flow, discounting, total shareholder return |
+| `metrics-definitions.md` | Ratio definitions, pull windows, year-to-date cash flows, which filing sections to read |
+| `earnings-methods.md` | Earnings dates, reaction windows, guidance vs. actuals pairing, the expectations bar, transcript reading |
+| `modeling-conventions.md` | Reading a user's existing model (model maintenance skills only) |
+
+A definition lives in exactly one of these files. Skills cite it; they do not restate it.
 
 ## MCP Tool Workflow
-Always follow this pattern when working with Daloopa data:
+Every skill starts with the standard company setup in `data-access.md` Section 1.2. The Daloopa tools, in the order they are usually needed:
 
-1. **`discover_companies`** — Look up company by ticker or name to get `company_id`
-2. **`discover_company_series`** — Find available financial metrics and KPIs for the company
-3. **`get_company_fundamentals`** — Pull actual data for specific series and periods
-4. **`search_documents`** — Search SEC filings (10-K, 10-Q, 8-K) for qualitative information
+1. **`discover_companies`** — look up a company by ticker or name (`company_id`, `industry_id`, `latest_calendar_quarter`); with `industry_id`, list industry peers
+2. **`discover_company_series`** — find the financial metrics and KPIs available for the company
+3. **`get_company_fundamentals`** — pull data for specific series and periods
+4. **`discover_comparable_companies_metrics`** / **`get_comparable_companies_fundamentals`** — peer metrics on a common basis
+5. **`discover_company_documents`** / **`get_document_content`** — list filings and read a filing or section in full
+6. **`search_documents`** — keyword search across filings and transcripts
+7. **`get_stock_prices`** — daily OHLCV for current price, history, and computed multiples
+8. **`get_expert_call_transcripts`** — expert call interviews (optional, firm-gated; skills never block on it)
 
-## Market Data
-Market data uses whatever MCP the user has configured (preferred), falling back to `infra/market_data.py` if no market data MCP is available. See `.claude/skills/data-access.md` Section 2 for the full resolution order.
+The period parameter is `calendar_periods` on the series and fundamentals tools and `calendar_quarters` on `search_documents`. When running a skill from this repo, the local `SKILL.md` is the skill: do not call the server's `list_skills` / `get_skill`.
 
-Fallback scripts (when no MCP provides market data):
-- `python infra/market_data.py quote TICKER` — price, market cap, shares, beta
-- `python infra/market_data.py multiples TICKER` — P/E, EV/EBITDA, P/S, P/B
-- `python infra/market_data.py history TICKER --period 2y` — historical OHLCV
-- `python infra/market_data.py peers TICKER1 TICKER2 ...` — side-by-side multiples
-- `python infra/market_data.py risk-free-rate` — 10Y Treasury from FRED
+## Conventions in Brief
+The references above are authoritative. The points most often needed:
 
-## Design System
-All skills reference `.claude/skills/design-system.md` for consistent formatting:
-- Number formatting ($X.Xbn, X.X%, X.Xx multiples, +/-Xbps)
-- Three-layer analytical density (data point + context + implication)
-- Table conventions (columns = periods, rows = metrics, growth sub-rows)
-- Commentary blocks after every major table
-- Color palette (navy #1B2A4A, steel blue #4A6FA5, gold #C5A55A)
-
-## Citation Format
-Every financial figure must link back to its Daloopa source:
-```
-[$X.XX million](https://daloopa.com/src/{fundamental_id})
-```
-Example: Revenue grew to [$75.2 billion](https://daloopa.com/src/113433925)
-
-## Table Format
-Always use standard financial analysis layout:
-- **Columns** = time periods (Q1 2024, Q2 2024, etc.)
-- **Rows** = financial metrics (Revenue, Net Income, etc.)
-
-## Guidance vs Actuals Rules
-- Quarterly guidance from Q(N) applies to Q(N+1) results
-- Annual guidance from Q1/Q2/Q3 applies to current fiscal year
-- Annual guidance from Q4 applies to NEXT fiscal year
-- Never compare same-quarter guidance to same-quarter actual
-
-## Key Operating KPIs
-When analyzing any company, always discover and include company-specific KPIs beyond standard financials (e.g., subscribers, ARR, GMV, same-store sales, DAU/MAU, ARPU, units, bookings, backlog).
+- **Citations**: every reported Daloopa figure links to its source by the datapoint's `id`; computed figures are marked "(calc.)" with their inputs cited in the same report (`data-access.md` Section 4).
+- **Tables**: columns are time periods, rows are metrics, for any table of metrics over time.
+- **Every report opens with a bottom-line block** (the call, three cited numbers, what would change the view), includes inline SVG charts plotted only from figures in its tables, and ends with "Next steps".
+- **Guidance vs. actuals**: the pairing rules are in `earnings-methods.md`, which is the canonical statement.
+- **KPIs**: always discover and include company-specific operating KPIs beyond standard financials (`kpi-taxonomy.md`).
+- **Firm attribution**: "Prepared by {firm}" appears only when the user gives a firm name. Every output carries "Data sourced from Daloopa".
 
 ## Reports
-All generated analysis is saved to the `reports/` directory. Reports are gitignored so each analyst generates their own. Word documents, Excel models, PDFs, and decks are also saved there.
+Generated analysis is saved to `reports/`, and knowledge bases to `knowledge/`. Both are gitignored, so each analyst generates their own.
 
 ## Available Commands
 
-### Building Block Skills (HTML reports)
+### Setup
 - `/setup` — Walk through initial setup and authentication
-- `/earnings TICKER` — Full earnings analysis with guidance tracking
+
+### Building Block Skills (HTML reports)
+- `/earnings-review TICKER` — Full earnings analysis with guidance tracking
 - `/earnings-prep TICKER` — Pre-earnings preparation report for the night before a company reports
 - `/earnings-flash TICKER` — Rapid first-read earnings flash
-- `/tearsheet TICKER` — Quick one-page company overview
+- `/tearsheet TICKER` — Quick company overview
 - `/industry TICKER1 TICKER2 ...` — Cross-company industry comparison
 - `/bull-bear TICKER` — Bull/bear/base scenario framework
 - `/guidance-tracker TICKER` — Track management guidance accuracy
@@ -76,14 +69,35 @@ All generated analysis is saved to the `reports/` directory. Reports are gitigno
 - `/dcf TICKER` — Discounted cash flow valuation with sensitivity analysis
 - `/comps TICKER` — Trading comparables with peer multiples and implied valuation
 - `/precedent-transactions TICKER` — Precedent M&A transactions with deal multiples and implied valuation
-- `/comp-sheet TICKER` — Multi-company industry comp sheet Excel model with deep KPIs
 - `/supply-chain TICKER` — Interactive supply chain dashboard mapping suppliers, customers, and financial interdependencies
 - `/unit-economics TICKER` — Bottoms-up unit economics decomposition
-- `/working-capital TICKER` — Cash conversion cycle, earnings quality & working capital deep-dive
+- `/working-capital TICKER` — Cash conversion cycle and working capital deep-dive
+- `/reverse-dcf TICKER` — Market-implied expectations: what growth and margins the price requires
+- `/sotp TICKER` — Sum-of-the-parts valuation by segment
+- `/football-field TICKER` — Valuation summary across DCF, comps, precedents and trading range
+- `/lbo TICKER` — Leveraged buyout analysis with sponsor returns
+- `/merger-model ACQUIRER TARGET` — Accretion/dilution merger model for two public companies
+- `/buyer-universe TICKER` — Strategic and financial buyers with capacity to pay
+- `/profile TICKER1 [TICKER2 ...]` — Pitch-book company profile strips, one page per company
+- `/activism TICKER` — Activist vulnerability assessment and likely playbook
+- `/credit TICKER` — Capital structure, maturity wall, leverage and coverage
+- `/forensic TICKER` — Accounting red-flag review and earnings quality screen
+- `/bom TICKER [PRODUCT]` — Product bill of materials: components, suppliers, costs, margin impact
+- `/read-across TICKER` — What one company's results imply for suppliers, customers and peers
+- `/call-diff TICKER` — Quarter-over-quarter changes in management language
+- `/expert-synthesis TICKER` — Synthesis of expert calls against management and the numbers
+- `/screen TICKER1 TICKER2 ... [criteria]` — Idea-generation screen across a universe of companies
 
-### Investment Deliverables (.docx, .xlsx, .pdf)
-- `/research-note TICKER` — Generate professional Word research note
+### Knowledge Base (markdown, saved to `knowledge/`)
+- `/knowledge-base TOPIC [refresh]` — Build or refresh a persistent memory library for a company, industry or theme
+- `/thesis-tracker TICKER [thesis text]` — Define an investment thesis once, then score it each quarter (state in `knowledge/{TICKER}/thesis.md`)
+
+When `knowledge/{TICKER}/` exists, every skill reads it for context before pulling data (`data-access.md` Section 6). Knowledge files are context only: figures are always pulled fresh from Daloopa.
+
+### Investment Deliverables (.html, .xlsx, .pdf)
+- `/research-note TICKER` — Generate professional HTML research note (Word version on request)
 - `/build-model TICKER` — Build multi-tab Excel financial model
+- `/comp-sheet TICKER` — Multi-company industry comp sheet Excel model with deep KPIs
 - `/initiate TICKER` — Initiate coverage: generates both research note + Excel model
 - `/update TICKER` — Refresh existing coverage with latest quarter's data
 - `/ib-deck TICKER` — Generate institutional-grade pitch deck (HTML → PDF)
@@ -92,22 +106,25 @@ All generated analysis is saved to the `reports/` directory. Reports are gitigno
 - `/port-replicate-model TICKER [instructions]` — Replicate an existing model/template for a new company, linked to the user's data tab
 - `/fix-debug-audit [RANGE] [instructions]` — Audit a model, localize a balance break, reconcile a restatement, or apply a targeted edit
 
+### Internal
+- `meta-skill` — Maintainer tool that converts skills into MCP prompt functions. Not a user-facing analysis command.
+
 ## Infrastructure
-- `infra/market_data.py` — Market data fallback via yfinance (price, multiples, history)
-- `infra/chart_generator.py` — Professional chart generation (6 chart types: time-series, waterfall, football-field, pie, scenario-bar, dcf-sensitivity)
+Python scripts in `infra/` (project repo only; skills work without them). Each documents its arguments with `--help`; `data-access.md` Section 5 lists the commands.
+
+- `infra/market_data.py` — Third-party market data fallback via yfinance and FRED (beta, risk-free rate, multiples for uncovered peers)
+- `infra/chart_generator.py` — PNG charts for Word and deck outputs (HTML reports use inline SVG)
 - `infra/projection_engine.py` — Forward financial projections
 - `infra/excel_builder.py` — Multi-tab Excel model builder (single-company)
-- `infra/comp_builder.py` — Multi-company comp sheet Excel builder (8 tabs)
-- `infra/docx_renderer.py` — Word document renderer from templates
-- `infra/pdf_renderer.py` — Markdown → styled HTML → PDF renderer
+- `infra/comp_builder.py` — Multi-company comp sheet Excel builder
+- `infra/docx_renderer.py` — Word renderer for the optional Word export of a research note (template: `templates/research_note.docx`)
 - `infra/deck_renderer.py` — HTML deck → PDF renderer
+- `infra/pdf_renderer.py` — Markdown → styled HTML → PDF renderer
 - `infra/report_differ.py` — Context JSON diff for update tracking
 - `infra/workbook_tools.py` — Read/edit an existing workbook (tabs, read, refs, apply to a copy, LibreOffice recalc)
-- `.claude/skills/modeling-conventions.md` — Shared reference for the model maintenance skills (user's conventions, statement linkage)
-- `templates/research_note.docx` — Word template for research notes
 
 ## Plugin
-The building block skills are also available as standalone plugins in two sibling repos: `../daloopa-plugin-claude/` (Claude Code plugin) and `../daloopa-plugin-codex/` (Codex plugin, derived from the Claude version — no `argument-hint`/`$ARGUMENTS`, plus per-skill `agents/openai.yaml`). The plugins use MCP + generic market data language (no Python infrastructure required). Use `scripts/sync_plugin.sh` to sync shared skill files to both plugin repos. Note: each plugin repo maintains its own simplified `skills/data-access.md` — shared policy changes (e.g., Source Quality rules) must be applied to those copies manually.
+The skills are also distributed as standalone plugins that need no Python infrastructure. `scripts/sync_plugin.sh` is a maintainer tool that copies the skills and shared references into plugin checkouts placed next to this repo; it is not needed to use the toolkit. Plugin builds may carry a simplified `data-access.md`, so a change to a shared rule should be checked there too.
 
 ## API Documentation
 The `daloopa-docs` MCP server provides direct access to Daloopa's knowledgebase for API usage questions, data coverage, and platform features. A local copy of the docs is also in `daloopa_docs/`. See also: https://docs.daloopa.com

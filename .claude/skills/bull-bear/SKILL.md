@@ -6,131 +6,114 @@ argument-hint: TICKER
 
 Build a bull/bear/base case scenario framework for the company specified by the user: $ARGUMENTS
 
-**Before starting, read `../data-access.md` for data access methods and `../design-system.md` for formatting conventions.** Follow the data access detection logic and design system throughout this skill.
+**Before starting, read `../data-access.md` (tools, citations, reuse), `../design-system.md` (formatting, charts, final checks), `../valuation-conventions.md` (every valuation definition used below), `../metrics-definitions.md` (pull windows, year-to-date cash flows, reading filings) and `../kpi-taxonomy.md` (operating KPIs).**
 
-Follow these steps:
+This skill owns the scenario framework (`../data-access.md` Section 7). Each scenario is a bottoms-up operating case that ends in a **12-month price target**, so the three can be weighed against today's price. `../valuation-conventions.md` ("Conventions") defines the share count, EV bridge and multiples used to get there.
 
-## 1. Company Lookup
-Look up the company by ticker using `discover_companies`. Capture:
-- `company_id`
-- `latest_calendar_quarter` — anchor for all period calculations below (see `../data-access.md` Section 1.5)
-- `latest_fiscal_quarter`
-- Firm name for report attribution (default: "Daloopa") — see `../data-access.md` Section 4.5
+## 1. Setup and Sector Gate
+Run the standard company setup (`../data-access.md` Section 1.2). If `knowledge/{TICKER}/thesis.md` exists with `status: active`, relate the scenarios to its pillars.
 
-## 1b. Current Stock Price
-Get the current stock price using `get_stock_prices` (see `../data-access.md` Section 1.7). Pass `company_id` and `dates` for the 3 most recent calendar days — use the most recent returned close price. This is the anchor for scenario comparison: each scenario's implied value will be compared against this price to show upside/downside.
+Apply the sector gate (Conventions §1). It fixes which valuation metrics Step 6 may use:
 
-## 2. Historical Financial Baseline
-Calculate 8 quarters backward from `latest_calendar_quarter`. Pull:
-- Revenue
-- Gross Profit / Gross Margin %
-- Operating Income / Operating Margin %
-- EBITDA (if not reported, compute as Operating Income + D&A — label "(calc.)")
-- Net Income
-- Diluted EPS
-- Operating Cash Flow
-- CapEx
-- Free Cash Flow (compute as OCF - CapEx — label "(calc.)")
-- Segment-level revenue breakdowns
-- Geographic revenue breakdowns
+| Company type | Metric for scenario prices |
+|---|---|
+| Standard, profitable | P/E (default); EV/EBITDA for capital-intensive, levered or D&A-heavy companies; FCF yield when cash conversion differs materially from earnings |
+| Banks, insurers, balance-sheet financials | P/E or P/TBV only |
+| REITs | P/FFO |
+| Loss-making with revenue | EV/Sales, stated to be the weakest anchor |
+| Pre-revenue | No multiple applies: scenarios are stated as operating outcomes with probabilities and no price. Say so in the bottom line. |
 
-Compute trailing 4-quarter totals for revenue, EBITDA, net income, EPS, and FCF — these are the baseline the scenarios build from.
+## 2. Data Pull
+**Display window: 8 quarters. Pull window: 12 quarters** back from `latest_calendar_quarter`, which supports YoY growth for the displayed quarters and LTM multiples at the 8 displayed quarter-ends. Check cash flow items for year-to-date reporting (`../metrics-definitions.md` Section 2).
 
-Flag any one-time items that distort quarters.
+- Revenue, gross profit, operating income, D&A, EBITDA, net income, diluted EPS, operating cash flow, capex, levered FCF (definitions in `../metrics-definitions.md`)
+- Segment and geographic revenue
+- Operating KPIs: choose them from `../kpi-taxonomy.md`, one row per segment's business model, using `knowledge/{TICKER}/kpis.md` first if it exists. These are the building blocks of the scenario revenue builds.
+- Capital return: period-end shares, repurchases, dividends
+- At each displayed quarter-end: the EV bridge items (Conventions §3) and share-count inputs (Conventions §2)
+- Guidance series
 
-## 3. Key Operating KPIs
-First, think about what the most important KPIs are for THIS specific company based on its business model and what drives its valuation. For example:
-- **SaaS/cloud**: ARR, net revenue retention, RPO/cRPO, customers >$100K
-- **Consumer tech**: DAU/MAU, ARPU, engagement metrics, installed base, paid subscribers
-- **E-commerce/marketplace**: GMV, take rate, active buyers/sellers, order frequency
-- **Retail**: same-store sales, store count, average ticket, transactions
-- **Telecom/media**: subscribers, churn, ARPU, content spend
-- **Hardware**: units shipped, ASP, attach rate
-- **Financial services**: AUM, NIM, loan growth, credit quality metrics
-- **Pharma/biotech**: pipeline stage, patient starts, scripts, market share
+Compute LTM revenue, EBITDA, net income, diluted EPS and levered FCF: the baseline the scenarios build from. Flag one-time items that distort a quarter.
 
-Search for those specific KPIs by name and pull them. These are the building blocks for bottoms-up scenario math.
+**Prices** (`../data-access.md` Section 1.7): the latest close, and the close at each of the 8 displayed quarter-ends. Check the window for a split (Conventions §5).
 
-Also pull capital allocation data: share count, buyback amounts, dividends.
+**Own-history multiple range.** Compute the Step 1 metric on an LTM basis at each of the 8 quarter-ends (Conventions §4): low, median, high, and today's. State that the range is 8 observations.
 
-## 4. Qualitative Research
-Search SEC filings/documents across multiple queries. If any search returns empty, try alternative keywords before giving up.
-- **Risk factors**: Try "risk", "uncertainty", "challenge"; fallback to "adverse", "headwind"
-- **Growth drivers**: Try "growth", "opportunity", "expansion"; fallback to "momentum", "strong demand"
-- **Competitive dynamics**: Try "competition", "market share"; fallback to "competitive"
-- **Management outlook**: Try "outlook", "guidance", "expect"; fallback to "anticipate", "forward"
-- **Capital allocation**: Try "repurchase", "dividend"; fallback to "buyback", "capital return"
-- **Macro/regulatory**: Try "tariff", "regulatory"; fallback to "geopolitical", "compliance"
+**Peer range.** Read the peer median and quartiles of the same LTM multiple from a fresh `/comps` sidecar (`reports/{TICKER}_comps.json`). If none exists, build the peer set by the method in Conventions §9 and compute the multiple for it, compactly.
 
-**Expert calls (optional):** Call `get_expert_call_transcripts(company_id)` (see `../data-access.md` Section 1.8). If the tool is unavailable or returns a message instead of calls, skip it. Otherwise, triage by `summary` and pull insider views on demand, pricing, competition and margins. Use them to sharpen scenario assumptions (e.g., an expert-flagged share loss belongs in the bear case) — label each as expert opinion and cite: `[Expert call: {interviewed_affiliation}, {call_date}]({url})`.
+## 3. Qualitative Research
+Read first (`../metrics-definitions.md` Section 7): the latest earnings call transcript in full, and Item 1A and Item 1 of the latest 10-K. From these take the risk factors, growth drivers, competitive dynamics, management's outlook, capital-allocation intentions and macro or regulatory exposures.
 
-## 5. Consensus Positioning (if available)
-If consensus estimates are available (see ../data-access.md Section 3), note:
-- Where consensus revenue/EPS sits relative to your base case
-- Whether the market is positioned closer to your bull or bear case
-- Recent estimate revision trends (optimistic vs pessimistic drift)
+Then, for anything those do not answer, a few phrase-level searches under the rules in `../data-access.md` Section 8.3.
 
-If consensus data is not available, skip this section.
+**Expert calls (optional):** per `../data-access.md` Sections 1.8 and 8.4. Use insider views on demand, pricing, competition and margins to sharpen scenario assumptions: an expert-flagged share loss belongs in the bear case.
 
-## 6. Construct Three Scenarios
+**Consensus (if available, `../data-access.md` Section 3):** where consensus revenue and EPS sit against the base case, and the direction of recent revisions, with the source named. If not available, skip.
 
-For each scenario, build a **bottoms-up revenue model** showing key segment or product-level assumptions (e.g., units x ASP, subscribers x ARPU, segment growth rates). Don't just state a revenue range — show the math that gets there.
+## 4. Construct the Three Scenarios
+Each scenario covers the **next four quarters** after `latest_calendar_quarter` (NTM). For each, build revenue bottoms-up with the "Revenue build" arithmetic for each segment's business model in `../kpi-taxonomy.md` (units × ASP, subscribers × ARPU, segment growth by driver), then margins, then earnings. Show the arithmetic: a revenue range without a build is not a scenario.
 
-### Bull Case
-- Identify the most favorable realistic trajectory
-- Key assumptions: revenue acceleration, margin expansion, KPI improvement, favorable macro/competitive shifts
-- Quantify using historical highs and growth rates as anchors
-- Show segment-level build: what needs to go right in each business line
-- List specific catalysts that could drive this outcome
-- Consider how capital allocation (buybacks) amplifies EPS upside
+- **Base:** current trends continue. Growth rates, margins and KPI progression from the last 4-8 quarters, adjusted for guidance. This is the most likely case.
+- **Bull:** the most favorable realistic path. Say what has to go right in each business line, anchored on the company's own historical highs, and name the catalysts. Include how buybacks add to EPS.
+- **Bear:** realistic downside. Say what breaks in each business line, anchored on historical lows, the risk factors, and specific cost headwinds from filings. Consider how capital return changes in a downturn.
 
-### Base Case
-- Extrapolate current trends forward
-- Key assumptions: continuation of recent growth rates, stable margins, steady KPI progression
-- This should be the "most likely" scenario grounded in the last 4-8 quarters of data
-- Show segment-level build using current trend rates
-- Reference historical analogs if applicable (e.g., prior product cycles, similar macro environments)
+For each scenario compute NTM revenue, EBITDA, net income, levered FCF and diluted EPS (net income ÷ the scenario's share count, reflecting its buyback assumption), all "(calc.)".
 
-### Bear Case
-- Identify realistic downside risks
-- Key assumptions: revenue deceleration, margin compression, KPI deterioration, competitive/macro headwinds
-- Quantify using historical lows, risk factor analysis, and specific cost headwinds from filings (e.g., tariff drag, regulatory impact)
-- Show segment-level build: what breaks in each business line
-- List specific risks that could drive this outcome
-- Consider how capital allocation behavior changes in a downturn (buybacks may accelerate at lower prices)
+## 5. Probabilities
+Do not default to 25 / 50 / 25. Weight the scenarios from the most recent evidence (accelerating results raise the bull weight, intensifying headwinds the bear weight) and give the reasoning. The weights sum to 100%.
 
-### Probability Weighting
-Don't default to 25/50/25. Assign probabilities informed by the most recent data points:
-- If recent results are accelerating, weight bull higher
-- If macro headwinds are intensifying, weight bear higher
-- Explain your reasoning for the weighting
+Be honest about which case is most likely. If the bear case is more probable, say so. If the bull case needs several things to go right at once, say that the requirements compound.
 
-**Be honest about which scenario is most likely.** Don't default to a bullish framing or split the difference to seem balanced. If the data suggests the bear case is more probable, say so clearly. If the bull case requires multiple things to go right simultaneously, acknowledge that compounds the risk. The reader needs your honest assessment, not diplomatic equivocation.
+## 6. Turn Each Scenario Into a 12-Month Price
+**Basis.** In twelve months, a scenario's NTM earnings will be the company's LTM earnings. Each scenario price is therefore:
 
-## 7. Save Report
-Save to `reports/{TICKER}_bull_bear.html` using the HTML report template from `../design-system.md`. Write the full analysis as styled HTML with the design system CSS inlined. This is the final deliverable — no intermediate markdown step needed.
+```
+12-month price = scenario NTM metric × the LTM multiple expected to prevail in 12 months
+```
 
-The report should include:
-- Company overview and current state summary
-- Historical financial data table (8 quarters, Daloopa citations, including computed EBITDA/FCF)
-- Trailing 4-quarter totals as the scenario baseline
-- Segment and geographic revenue tables
-- KPI trends table
-- Capital allocation summary (buybacks, dividends, share count)
-- Three scenario sections each with:
-  - Key assumptions (bulleted)
-  - Bottoms-up segment revenue build
-  - Implied revenue/margin/EPS trajectory
-  - Implied KPI trajectory
-  - Catalysts / risks specific to that scenario
-- Probability-weighted summary with reasoning
-- Key risk factors and growth drivers from filings (with document citations)
-- Expert call views mapped to the scenarios they support, with expert call citations (only if expert calls were available)
-- Summary comparison table across scenarios
-- Key swing factors section — the 3-5 variables that most determine which scenario plays out
+Both sides are on an LTM basis as of that date, which is why the multiple is drawn from the LTM ranges in Step 2 and no forward multiple is needed. Use the same metric for all three scenarios.
 
-All financial figures must use Daloopa citation format: `<a href="https://daloopa.com/src/{fundamental_id}">$X.XX million</a>`
+**The multiple for each scenario** comes from the two ranges in Step 2, and the reason is stated:
+- The market pays more for accelerating growth and expanding margins (bull: toward the upper end of the own-history and peer ranges) and less for the reverse (bear: toward the lower end). The base case uses a multiple near today's unless there is a stated reason for it to change.
+- A multiple outside both observed ranges needs an explicit argument.
+- Show, for each scenario, how much of the price change from today comes from earnings and how much from the multiple. If the bull case is mostly multiple, call it a multiple-expansion bet.
 
-Tell the user where the HTML report was saved.
+**Compute.**
+- Equity multiples (P/E, P/TBV, P/FFO): price = scenario per-share metric × multiple.
+- FCF yield: equity value = scenario NTM levered FCF ÷ yield; price = equity value ÷ scenario shares.
+- EV multiples: scenario EV = scenario metric × multiple; equity value through the Conventions §3 bridge in reverse, with **net debt as of 12 months out** (latest net debt less the scenario's NTM levered FCF, plus its buybacks and dividends); price = equity value ÷ scenario diluted shares (Conventions §2).
+- Return to target = `scenario price ÷ latest close − 1`. This is a 12-month price return; state the dividend yield separately.
 
-Highlight: which scenario you believe is most likely and why, the key swing factors between bull and bear cases, and where you think the market is currently positioned (closer to bull, base, or bear). If the current stock price implies an overly optimistic or pessimistic scenario, flag it.
+**Cross-check against the DCF.** If a fresh `/dcf` sidecar exists, compare the base scenario price with its base value and the bull and bear prices with its high and low. A DCF value is a value today, not a 12-month target: expect the base target to sit above it by roughly the cost of equity, and explain any gap beyond about 20%. If no sidecar exists, skip this and point to `/dcf` in Next steps. Do not build a DCF here.
+
+**Weighted value, skew and what the price implies.**
+- `Probability-weighted price = Σ probability × scenario price`; expected return against the latest close.
+- `Skew = bull return ÷ |bear return|`, and the probability-weighted version `P(bull) × bull return ÷ (P(bear) × |bear return|)`.
+- **Breakeven bull probability.** Holding the base probability fixed, the bull probability at which the weighted price equals today's price `P0`:
+
+  ```
+  p_bull* = (P0 − P(base) × Base − (1 − P(base)) × Bear) ÷ (Bull − Bear)
+  ```
+
+  If `p_bull*` falls outside 0 to `1 − P(base)`, today's price is outside what these scenarios can explain: say which side. Otherwise compare it with your own bull probability: that difference is the disagreement with the market.
+- State which scenario the current price sits closest to.
+
+Be direct. A 1:1 skew with a base case near the current price is not an idea.
+
+## 7. Save Report and Sidecar
+Write `reports/{TICKER}_bull_bear.html` from `../report-template.html` as described in `../design-system.md`, generated by a script from the pulled data.
+
+Report outline:
+1. Title "{Company} ({TICKER}) — Bull / Base / Bear", meta line, bottom-line block. The call names the most likely scenario, the weighted 12-month value against the current price, and the skew; the bullets are the three scenario prices and returns, the LTM baseline, and the single KPI the bull-bear spread turns on.
+2. **Baseline:** 8-quarter financial table with YoY rows, LTM column, segment and geographic revenue, KPI trends, capital return.
+3. **The three scenarios**, each with its assumptions, the segment revenue build, NTM revenue, margins and EPS, the implied KPI path, and its catalysts or risks.
+4. **Scenario valuation table:** for each scenario the metric, the NTM figure, the multiple and its rationale, the 12-month price, the return against the latest close, the split of that return between earnings and multiple, and the probability. Then the weighted price, expected return, skew and breakeven bull probability. Beside it, the own-history and peer multiple ranges (with their observation counts) and the DCF cross-check if one was available. **Chart 1:** a range bar (720 × 200) from the bear to the bull price with markers at bear, base, bull and the weighted price, and a line at the current price.
+5. **Scenario comparison. Chart 2:** NTM revenue and NTM diluted EPS for bear, base and bull as two adjacent panels, each with the LTM actual as a reference bar.
+6. **Probability reasoning**, **key swing factors** (the 3-5 variables that decide which scenario plays out, each with the reported datapoint to watch), risk factors and growth drivers from filings, expert views mapped to scenarios if calls were available.
+7. **Next steps**, chosen from the findings: typically `/thesis-tracker` to monitor the swing factors, `/reverse-dcf` to see which scenario the price already embeds, `/dcf` if no DCF was available for the cross-check.
+
+Write the sidecar `reports/{TICKER}_bull_bear.json` per Conventions §12, with one `methods` entry "Scenario 12-month targets" (low = bear, base = base, high = bull, `"basis": "12-month price target, {metric} on LTM multiples"`), and under `assumptions` the probabilities, the multiple used in each scenario, the weighted price, skew and breakeven bull probability. These are 12-month targets, not present values: a consumer must not place them on the same axis as present-value methods without saying so.
+
+Run the Final Checks in `../design-system.md` before saving. For this skill also assert in the script: probabilities sum to 100%; each scenario's segment build sums to its total revenue; each scenario price recomputes from its metric and multiple (through the bridge for EV multiples); the weighted price and the breakeven probability recompute from the scenario prices and weights.
+
+Tell the user where the report and sidecar were saved. State the three 12-month prices, the weighted value and the skew in one sentence; then which scenario is most likely and why, the swing factors between bull and bear, and which scenario the current price already reflects.

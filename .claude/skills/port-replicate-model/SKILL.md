@@ -116,7 +116,7 @@ Tell the user:
 - Anything not done (unresolved series, unreported periods left blank) and why.
 - Any `warning` from `tabs`/`apply` (charts, pivots, external links that may not have survived).
 
-All Daloopa figures cited in the reply use the citation format: [$X.XX million](https://daloopa.com/src/{fundamental_id})
+All Daloopa figures cited in the reply use the citation format: [$X.XX million](https://daloopa.com/src/{id})
 
 ## Discipline
 

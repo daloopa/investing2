@@ -6,6 +6,60 @@ forward projections using guidance-aware, seasonally-adjusted methodology.
 Usage:
     python infra/projection_engine.py --context input.json --output projections.json
     python infra/projection_engine.py --context input.json  # prints to stdout
+    python infra/projection_engine.py --self-test           # run built-in sanity tests
+
+Input JSON schema (all money values in one consistent unit, e.g. $ millions;
+all arrays are quarterly, oldest first, aligned to historical.periods; use null
+for a missing value):
+
+    {
+      "ticker": "AAPL",
+      "projection_quarters": 8,        # optional, default 8. Use 20 for a 5-year DCF.
+      "long_term_growth": 0.03,        # optional, default 0.03 (annual revenue growth
+                                       #   that near-term growth decays toward)
+      "decay_factor": 0.85,            # optional, default 0.85 (per-quarter decay)
+      "opex_floor": 0.75,              # optional, default 0.75. Projected opex/revenue
+                                       #   never falls below this share of the trailing
+                                       #   four-quarter opex/revenue ratio.
+      "historical": {
+        "periods": ["2024Q1", ...],    # REQUIRED. Calendar quarters "YYYYQ#".
+        "revenue": [...],              # REQUIRED for anything to project; >= 4 quarters,
+                                       #   8+ recommended (needed for YoY trends).
+        "cost_of_revenue": [...],      # gross margin, operating margin
+        "operating_expenses": [...],   # operating margin (R&D + SG&A; excludes COGS)
+        "net_income": [...],           # trailing effective tax rate
+        "capex": [...],                # positive numbers
+        "depreciation": [...],         # D&A
+        "pp_and_e": [...],             # optional; enables a PP&E roll-forward for D&A
+        "shares_outstanding": [...]    # diluted shares
+      },
+      "guidance": {                    # optional; every key optional
+        "revenue_growth": 0.085,       # YoY growth for the next year, as a fraction
+        "gross_margin_low": 0.45,
+        "gross_margin_high": 0.46,
+        "tax_rate": 0.17,
+        "capex_range": [11000, 13000]  # next-four-quarter total, same unit as capex
+      }
+    }
+
+Output: {"ticker", "generated_at", "projection_quarters", "assumptions": {...,
+"methods": {metric: description}}, "projections": {"periods", "revenue",
+"gross_margin", "gross_profit", "operating_margin", "operating_income", "capex",
+"depreciation", "tax_rate", "shares_outstanding", "net_income", "net_margin",
+"eps", "fcf"}}. A metric is omitted when its inputs are missing.
+
+Method notes:
+- Revenue: guidance (or trailing YoY) growth decaying toward long_term_growth,
+  distributed across quarters by the trailing four-quarter seasonal pattern.
+- Operating margin: projected gross margin less projected opex/revenue. Opex is
+  projected year-over-year against the same quarter a year earlier, so a seasonal
+  step in revenue is never read as growth. Opex/revenue is floored (opex_floor),
+  which keeps operating margin below gross margin.
+- D&A: PP&E roll-forward with projected capex when pp_and_e is supplied (bounded to
+  75%-125% of the trailing D&A/revenue ratio), otherwise the trailing-four-quarter
+  D&A/revenue ratio applied to trailing projected revenue.
+- Sanity checks run on every projection and raise an error if violated
+  (see validate_projections).
 """
 
 import argparse
@@ -267,67 +321,117 @@ def project_gross_margin(historical, guidance, n_quarters):
     return projected, method
 
 
-def project_operating_margin(historical, projected_revenue, n_quarters):
-    """Project operating margin with mean reversion and operating leverage.
+def _quarterly_ratio(numerators, denominators):
+    """Element-wise ratio of two aligned quarterly series (None where undefined)."""
+    out = []
+    for n, d in zip(numerators, denominators):
+        out.append(n / d if n is not None and d not in (None, 0) else None)
+    return out
 
-    If revenue is growing, op margin expands slightly (0.1x revenue growth).
+
+def project_operating_margin(historical, projected_revenue, n_quarters,
+                             projected_gross_margin=None, opex_floor=0.75,
+                             decay=0.85):
+    """Project operating margin as gross margin less the opex/revenue ratio.
+
+    Seasonality is handled by working year-over-year: each projected quarter's
+    opex is the same quarter a year earlier grown at a YoY rate. That rate starts
+    at trailing-four-quarter opex growth and decays toward projected revenue
+    growth (so the long-run opex/revenue ratio stabilizes). A sequential step in
+    revenue (e.g. a holiday quarter) is never treated as growth.
+
+    Bounds: projected opex/revenue is floored at `opex_floor` x the trailing
+    four-quarter opex/revenue ratio, so operating margin stays below gross
+    margin by at least that floor.
     """
     revenue = historical.get("revenue")
     opex = historical.get("operating_expenses")
-
-    if not revenue or not opex:
-        return None, "insufficient data"
-
-    # Compute historical operating margin = 1 - opex/revenue
-    # Note: this is opex-only margin contribution; gross margin is separate.
-    # Operating margin = (revenue - COGS - opex) / revenue
     cost_of_revenue = historical.get("cost_of_revenue")
-    margins = []
-    for i in range(len(revenue)):
-        r = revenue[i]
-        o = opex[i]
-        c = cost_of_revenue[i] if cost_of_revenue and i < len(cost_of_revenue) else None
-        if r is not None and o is not None and r != 0:
-            if c is not None:
-                margins.append((r - c - o) / r)
-            else:
-                # Without COGS, approximate as 1 - opex/revenue
-                margins.append(1 - o / r)
-        else:
-            margins.append(None)
 
-    valid_margins = [m for m in margins if m is not None]
-    if len(valid_margins) < 2:
+    if not revenue or not opex or not projected_revenue:
         return None, "insufficient data"
 
-    trailing_4q = trailing_vals(margins, 4)
-    trailing_mean = statistics.mean(trailing_4q) if trailing_4q else valid_margins[-1]
-    current = valid_margins[-1]
+    n_hist = min(len(revenue), len(opex))
+    revenue = revenue[:n_hist] if len(revenue) != n_hist else revenue
+    pairs = [(r, o) for r, o in zip(revenue[-4:], opex[-4:])
+             if r is not None and o is not None]
+    if len(pairs) < 4 or len(revenue) < 4:
+        return None, "insufficient data (needs 4 quarters of revenue and operating expenses)"
 
-    # Compute revenue growth for operating leverage
-    rev_growth = 0
-    if projected_revenue and len(projected_revenue) >= 2 and revenue:
-        last_hist_rev = revenue[-1]
-        if last_hist_rev and last_hist_rev != 0:
-            rev_growth = (projected_revenue[0] / last_hist_rev) - 1
+    trailing_rev = sum(r for r, _ in pairs)
+    trailing_opex = sum(o for _, o in pairs)
+    if trailing_rev == 0:
+        return None, "insufficient data"
+    trailing_opex_ratio = trailing_opex / trailing_rev
+    floor_ratio = opex_floor * trailing_opex_ratio
 
-    has_cogs = cost_of_revenue is not None
-    method_base = "operating income / revenue" if has_cogs else "1 - opex/revenue (no COGS)"
-    method = f"{method_base}, mean-reverting to trailing avg ({trailing_mean:.1%})"
-    if rev_growth != 0:
-        method += f", operating leverage ({0.1 * rev_growth:+.2%}/Q)"
+    # Starting YoY opex growth: trailing four quarters vs the four before them
+    opex_growth = None
+    if len(opex) >= 8 and all(v is not None for v in opex[-8:]):
+        prior = sum(opex[-8:-4])
+        if prior:
+            opex_growth = trailing_opex / prior - 1.0
 
+    # Gross margin path (projected if available, else trailing; None if no COGS)
+    has_cogs = bool(cost_of_revenue)
+    if projected_gross_margin is not None:
+        gm_path = list(projected_gross_margin)
+    elif has_cogs:
+        cogs_pairs = [(r, c) for r, c in zip(revenue[-4:], cost_of_revenue[-4:])
+                      if r is not None and c is not None]
+        tr = sum(r for r, _ in cogs_pairs)
+        gm = 1 - sum(c for _, c in cogs_pairs) / tr if tr else None
+        gm_path = [gm] * n_quarters if gm is not None else None
+    else:
+        gm_path = None
+
+    # Work on series that extend history with projections so "same quarter a
+    # year earlier" always resolves.
+    rev_ext = list(revenue)
+    opex_ext = list(opex[:n_hist])
     projected = []
+    floored = False
     for t in range(n_quarters):
-        # Mean reversion
-        reversion_pull = (trailing_mean - current) * 0.15
+        idx = len(rev_ext)           # position of the quarter being projected
+        rev_t = projected_revenue[t]
+        base_rev = rev_ext[idx - 4]
+        base_opex = opex_ext[idx - 4]
+        rev_yoy = (rev_t / base_rev - 1.0) if base_rev else 0.0
 
-        # Operating leverage: margin expands when revenue grows
-        leverage_effect = 0.1 * rev_growth
+        if base_opex is None or base_rev in (None, 0):
+            opex_t = rev_t * trailing_opex_ratio
+        else:
+            if opex_growth is None:
+                g = rev_yoy                      # hold opex/revenue at last year's level
+            else:
+                w = decay ** (t + 1)
+                g = opex_growth * w + rev_yoy * (1 - w)
+            opex_t = base_opex * (1 + g)
 
-        current = current + reversion_pull + leverage_effect
-        projected.append(round(current, 4))
+        ratio_t = opex_t / rev_t if rev_t else trailing_opex_ratio
+        if ratio_t < floor_ratio:
+            ratio_t = floor_ratio
+            opex_t = ratio_t * rev_t
+            floored = True
 
+        if gm_path is not None and gm_path[t] is not None:
+            margin = gm_path[t] - ratio_t
+        else:
+            margin = 1 - ratio_t                 # no COGS: opex-only margin
+        projected.append(round(margin, 4))
+        rev_ext.append(rev_t)
+        opex_ext.append(opex_t)
+
+    base = "gross margin less opex/revenue" if gm_path is not None else "1 - opex/revenue (no COGS)"
+    if opex_growth is None:
+        growth_txt = "opex/revenue held at the same quarter a year earlier"
+    else:
+        growth_txt = (f"opex grown YoY from the same quarter a year earlier, starting at trailing "
+                      f"opex growth ({opex_growth:+.1%}) and decaying toward revenue growth")
+    method = (f"{base}; {growth_txt}; opex/revenue floored at {floor_ratio:.1%} "
+              f"({opex_floor:.0%} of trailing {trailing_opex_ratio:.1%})")
+    if floored:
+        method += " — floor was binding in at least one quarter"
     return projected, method
 
 
@@ -397,8 +501,15 @@ def project_capex(historical, guidance, projected_revenue, n_quarters, periods):
     return projected, method
 
 
-def project_depreciation(historical, projected_revenue, n_quarters):
-    """Project D&A as % of PP&E or revenue (whichever is more stable)."""
+def project_depreciation(historical, projected_revenue, n_quarters, projected_capex=None):
+    """Project D&A so that it scales with the asset base or with revenue.
+
+    - With pp_and_e history: D&A = trailing D&A/PP&E ratio x PP&E, where PP&E is
+      rolled forward each quarter (PP&E + projected capex - D&A). Without a capex
+      projection PP&E grows in line with trailing-four-quarter revenue.
+    - Otherwise: trailing-four-quarter D&A/revenue ratio applied to a quarter of
+      trailing-four-quarter projected revenue (smooth, not seasonal).
+    """
     depreciation = historical.get("depreciation")
     if not depreciation:
         return None, "insufficient data"
@@ -406,56 +517,68 @@ def project_depreciation(historical, projected_revenue, n_quarters):
     revenue = historical.get("revenue")
     ppe = historical.get("pp_and_e")
 
-    # Compute D&A as % of PP&E
     ppe_ratios = []
     if ppe:
         for d_val, p_val in zip(depreciation, ppe):
             if d_val is not None and p_val is not None and p_val != 0:
                 ppe_ratios.append(d_val / p_val)
 
-    # Compute D&A as % of revenue
-    rev_ratios = []
-    if revenue:
-        for d_val, r_val in zip(depreciation, revenue):
-            if d_val is not None and r_val is not None and r_val != 0:
-                rev_ratios.append(d_val / r_val)
+    def _ttm_revenue_path():
+        """Trailing-four-quarter revenue at each projected quarter."""
+        ext = [v for v in (revenue or []) if v is not None] + list(projected_revenue or [])
+        n_hist = len(ext) - len(projected_revenue or [])
+        return [sum(ext[max(0, n_hist + t - 3): n_hist + t + 1]) for t in range(n_quarters)]
 
-    # Pick whichever has lower coefficient of variation (more stable)
-    def cv(vals):
-        if len(vals) < 2:
-            return float("inf")
-        mean = statistics.mean(vals)
-        if mean == 0:
-            return float("inf")
-        return statistics.stdev(vals) / abs(mean)
-
-    use_ppe = False
-    if ppe_ratios and rev_ratios:
-        if cv(ppe_ratios) < cv(rev_ratios):
-            use_ppe = True
-    elif ppe_ratios:
-        use_ppe = True
-
-    if use_ppe and ppe_ratios:
+    if ppe_ratios:
         ratio = statistics.mean(ppe_ratios[-4:])
-        # Project PP&E simply: last value + projected capex - projected depreciation
-        # Circular, so just use trailing ratio * last PP&E with slight growth
-        last_ppe = [v for v in ppe if v is not None][-1]
+        current_ppe = [v for v in ppe if v is not None][-1]
+        ttm_path = _ttm_revenue_path() if (revenue and projected_revenue) else None
+        # Bound D&A/revenue to 75%-125% of its trailing-four-quarter level so a
+        # capex ratio below (or above) the depreciation rate cannot shrink (or
+        # balloon) D&A relative to a growing revenue base.
+        band = None
+        if ttm_path and revenue:
+            pairs = [(d, r) for d, r in zip(depreciation[-4:], revenue[-4:])
+                     if d is not None and r is not None]
+            tr = sum(r for _, r in pairs)
+            if len(pairs) == 4 and tr:
+                rev_ratio = sum(d for d, _ in pairs) / tr
+                band = (0.75 * rev_ratio, 1.25 * rev_ratio)
+        bounded = False
         projected = []
-        current_ppe = last_ppe
         for t in range(n_quarters):
-            dep = round(current_ppe * ratio)
-            projected.append(dep)
-            # Rough PP&E roll-forward: assume capex ~ depreciation (steady state)
-            # so PP&E stays roughly flat
-        method = f"D&A as % of PP&E ({ratio:.1%}), trailing avg"
+            dep = current_ppe * ratio
+            if band and ttm_path[t]:
+                lo, hi = band[0] * ttm_path[t] / 4, band[1] * ttm_path[t] / 4
+                if dep < lo or dep > hi:
+                    dep = min(max(dep, lo), hi)
+                    bounded = True
+            projected.append(round(dep))
+            if projected_capex is not None:
+                current_ppe = max(current_ppe + projected_capex[t] - dep, 0)
+            elif ttm_path and t + 1 < n_quarters and ttm_path[t]:
+                current_ppe = current_ppe * (ttm_path[t + 1] / ttm_path[t])
+        roll = ("PP&E rolled forward with projected capex less D&A" if projected_capex is not None
+                else "PP&E grown with trailing-four-quarter revenue")
+        method = f"D&A as % of PP&E ({ratio:.1%}/Q, trailing avg); {roll}"
+        if band:
+            method += (f"; D&A/revenue bounded to {band[0]:.1%}-{band[1]:.1%} "
+                       f"(75%-125% of trailing)")
+            if bounded:
+                method += " — bound was binding in at least one quarter"
         return projected, method
 
-    if rev_ratios and projected_revenue:
-        ratio = statistics.mean(rev_ratios[-4:])
-        projected = [round(projected_revenue[t] * ratio) for t in range(n_quarters)]
-        method = f"D&A as % of revenue ({ratio:.1%}), trailing avg"
-        return projected, method
+    if revenue and projected_revenue:
+        pairs = [(d, r) for d, r in zip(depreciation[-4:], revenue[-4:])
+                 if d is not None and r is not None]
+        tr = sum(r for _, r in pairs)
+        if pairs and tr:
+            ratio = sum(d for d, _ in pairs) / tr
+            ttm_path = _ttm_revenue_path()
+            projected = [round(ratio * ttm_path[t] / 4) for t in range(n_quarters)]
+            method = (f"trailing-four-quarter D&A/revenue ({ratio:.1%}) applied to "
+                      f"trailing-four-quarter projected revenue")
+            return projected, method
 
     return None, "insufficient data"
 
@@ -593,7 +716,10 @@ def run_projection(context):
 
     # 3. Operating Margin & Operating Income
     proj_om, om_method = project_operating_margin(
-        historical, proj_revenue, n_quarters
+        historical, proj_revenue, n_quarters,
+        projected_gross_margin=proj_gm,
+        opex_floor=context.get("opex_floor", 0.75),
+        decay=decay_factor,
     )
     if proj_om is not None:
         projections["operating_margin"] = proj_om
@@ -613,7 +739,9 @@ def run_projection(context):
         methods["capex"] = capex_method
 
     # 5. D&A
-    proj_dep, dep_method = project_depreciation(historical, proj_revenue, n_quarters)
+    proj_dep, dep_method = project_depreciation(
+        historical, proj_revenue, n_quarters, projected_capex=proj_capex
+    )
     if proj_dep is not None:
         projections["depreciation"] = proj_dep
         methods["depreciation"] = dep_method
@@ -670,6 +798,8 @@ def run_projection(context):
             projections["fcf"] = fcf
             methods["fcf"] = "net income + depreciation - capex"
 
+    validate_projections(projections, historical)
+
     # Build output
     output = {
         "ticker": ticker,
@@ -678,6 +808,7 @@ def run_projection(context):
         "assumptions": {
             "long_term_growth": long_term_growth,
             "decay_factor": decay_factor,
+            "opex_floor": context.get("opex_floor", 0.75),
             "methods": methods,
         },
         "projections": projections,
@@ -687,17 +818,164 @@ def run_projection(context):
 
 
 # ---------------------------------------------------------------------------
+# Sanity checks
+# ---------------------------------------------------------------------------
+
+def _ttm_margin_band(revenue, costs_list):
+    """Min/max trailing-four-quarter margin over history (None if < 4 quarters)."""
+    vals = []
+    for end in range(4, len(revenue) + 1):
+        rev = revenue[end - 4:end]
+        if any(v is None for v in rev) or not sum(rev):
+            continue
+        total_cost = 0
+        ok = True
+        for costs in costs_list:
+            window = costs[end - 4:end]
+            if len(window) < 4 or any(v is None for v in window):
+                ok = False
+                break
+            total_cost += sum(window)
+        if ok:
+            vals.append(1 - total_cost / sum(rev))
+    return (min(vals), max(vals)) if vals else None
+
+
+def validate_projections(projections, historical):
+    """Raise ValueError if the projections are internally impossible.
+
+    Checks:
+    1. Revenue is positive in every projected quarter.
+    2. Gross and operating margins are within (-100%, 100%).
+    3. Operating margin never exceeds gross margin.
+    4. Projected trailing-four-quarter operating margin stays within 15 points of
+       the historical trailing-four-quarter range (catches runaway compounding).
+    5. D&A and capex are non-negative.
+    """
+    problems = []
+    rev = projections.get("revenue")
+    gm = projections.get("gross_margin")
+    om = projections.get("operating_margin")
+    periods = projections.get("periods", [])
+
+    def label(i):
+        return periods[i] if i < len(periods) else f"t+{i + 1}"
+
+    if rev:
+        for i, v in enumerate(rev):
+            if v is None or v <= 0:
+                problems.append(f"revenue is not positive in {label(i)} ({v})")
+    for name, series in (("gross_margin", gm), ("operating_margin", om)):
+        if series:
+            for i, v in enumerate(series):
+                if v is None or not -1 < v < 1:
+                    problems.append(f"{name} out of range in {label(i)} ({v})")
+    if gm and om:
+        for i, (g, o) in enumerate(zip(gm, om)):
+            if g is not None and o is not None and o > g + 1e-9:
+                problems.append(
+                    f"operating margin ({o:.1%}) exceeds gross margin ({g:.1%}) in {label(i)}")
+    for name in ("depreciation", "capex"):
+        series = projections.get(name)
+        if series:
+            for i, v in enumerate(series):
+                if v is not None and v < 0:
+                    problems.append(f"{name} is negative in {label(i)} ({v})")
+
+    h_rev = historical.get("revenue") or []
+    h_cogs = historical.get("cost_of_revenue") or []
+    h_opex = historical.get("operating_expenses") or []
+    if rev and om and h_rev and h_cogs and h_opex and len(rev) >= 4:
+        band = _ttm_margin_band(h_rev, [h_cogs, h_opex])
+        if band:
+            lo, hi = band[0] - 0.15, band[1] + 0.15
+            for end in range(4, len(rev) + 1):
+                w_rev = rev[end - 4:end]
+                ttm = sum(r * m for r, m in zip(w_rev, om[end - 4:end])) / sum(w_rev)
+                if not lo <= ttm <= hi:
+                    problems.append(
+                        f"trailing-four-quarter operating margin {ttm:.1%} at {label(end - 1)} is "
+                        f"outside the historical range {band[0]:.1%}-{band[1]:.1%} by more than 15 points")
+                    break
+
+    if problems:
+        raise ValueError("projection sanity check failed: " + "; ".join(problems))
+
+
+def self_test():
+    """Built-in sanity test on a strongly seasonal company. Exits non-zero on failure."""
+    # Holiday-quarter seasonality: Q4 revenue ~35% above Q3, flat ~6% YoY growth,
+    # 45% gross margin, opex growing ~6% YoY.
+    periods, revenue, cogs, opex, dep, capex, shares, ni = [], [], [], [], [], [], [], []
+    seasonal = [1.30, 0.95, 0.90, 0.97]
+    y, q = 2023, 3
+    for i in range(12):
+        y, q = next_period(y, q)
+        periods.append(format_period(y, q))
+        growth = 1.06 ** (i // 4)
+        r = round(100000 * seasonal[i % 4] * growth)
+        o = round(15000 * growth)
+        revenue.append(r)
+        cogs.append(round(r * 0.55))
+        opex.append(o)
+        dep.append(round(3000 * growth))
+        capex.append(round(2500 * growth))
+        shares.append(round(15000 * (0.995 ** i), 3))
+        ni.append(round((r - r * 0.55 - o) * 0.83))
+    ctx = {
+        "ticker": "TEST", "projection_quarters": 20,
+        "historical": {"periods": periods, "revenue": revenue, "cost_of_revenue": cogs,
+                       "operating_expenses": opex, "net_income": ni, "capex": capex,
+                       "depreciation": dep, "shares_outstanding": shares},
+    }
+    out = run_projection(ctx)["projections"]
+    failures = []
+    om, gm, rv = out["operating_margin"], out["gross_margin"], out["revenue"]
+    hist_ttm = 1 - (sum(cogs[-4:]) + sum(opex[-4:])) / sum(revenue[-4:])
+    for end in range(4, 21, 4):
+        w = rv[end - 4:end]
+        ttm = sum(r * m for r, m in zip(w, om[end - 4:end])) / sum(w)
+        if abs(ttm - hist_ttm) > 0.05:
+            failures.append(f"year {end // 4} operating margin {ttm:.1%} drifted more than 5 points "
+                            f"from the trailing {hist_ttm:.1%} on a steady-state input")
+    if any(o > g for o, g in zip(om, gm)):
+        failures.append("operating margin exceeds gross margin")
+    if out["depreciation"][-1] <= out["depreciation"][0]:
+        failures.append("D&A did not grow with revenue")
+    # The validator must reject an impossible projection.
+    try:
+        validate_projections({"periods": ["2030Q1"], "revenue": [100],
+                              "gross_margin": [0.40], "operating_margin": [0.50]}, {})
+        failures.append("validator accepted operating margin above gross margin")
+    except ValueError:
+        pass
+    if failures:
+        print("SELF-TEST FAILED: " + "; ".join(failures), file=sys.stderr)
+        sys.exit(1)
+    print("self-test passed")
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Financial projection engine: takes historical data and produces forward projections."
+        description="Financial projection engine: takes historical data and produces forward projections.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=__doc__,
     )
     parser.add_argument(
         "--context",
-        required=True,
-        help="Path to input JSON file with historical data and guidance.",
+        default=None,
+        help="Path to input JSON: historical.* quarterly arrays (oldest first), optional "
+             "guidance.*, and projection_quarters (default 8; use 20 for a 5-year DCF). "
+             "Full schema below.",
+    )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="Run the built-in sanity tests and exit.",
     )
     parser.add_argument(
         "--output",
@@ -706,6 +984,12 @@ def main():
     )
 
     args = parser.parse_args()
+
+    if args.self_test:
+        self_test()
+        return
+    if not args.context:
+        parser.error("--context is required (or use --self-test)")
 
     # Read input
     try:

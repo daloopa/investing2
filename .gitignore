@@ -77,3 +77,7 @@ temp_aapl_data.py
 
 # Claude Code local settings (user-specific)
 .claude/settings.local.json
+
+# Knowledge base (each analyst builds their own memory library)
+knowledge/*
+!knowledge/.gitkeep

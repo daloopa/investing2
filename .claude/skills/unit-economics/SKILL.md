@@ -6,200 +6,94 @@ argument-hint: TICKER
 
 Perform a bottoms-up unit economics decomposition for the company specified by the user: $ARGUMENTS
 
-**Before starting, read `../data-access.md` for data access methods and `../design-system.md` for formatting conventions.** Follow the data access detection logic and design system throughout this skill.
+**Before starting, read `../data-access.md` (tools, citations, reuse), `../design-system.md` and `../report-template.html` (report format), `../metrics-definitions.md` (unit-economics rules in Section 5, pull windows, year-to-date cash flows, filing sections), `../valuation-conventions.md` (share count and EV, for value per unit) and `../kpi-taxonomy.md` (KPIs and the revenue build by business model).** Those files define the metrics; this skill does not restate formulas.
 
-Follow these steps:
+The question this report answers: what is the unit of this business, what does one unit earn, and is that getting better or worse? **Report only what the disclosed data supports.** A per-unit figure built on an assumed churn rate or an inferred cohort is worse than a stated gap.
 
-## 1. Company Lookup
-Look up the company by ticker using `discover_companies`. Capture:
-- `company_id`
-- `latest_calendar_quarter` — anchor for all period calculations below (see `../data-access.md` Section 1.5)
-- `latest_fiscal_quarter`
-- Firm name for report attribution (default: "Daloopa") — see `../data-access.md` Section 4.5
+## 1. Setup
+Run the standard company setup (`../data-access.md` Section 1.2), including the latest close.
 
-## 2. Series Discovery & Business Archetype Detection
-Cast a wide net to discover ALL available series for this company. Search with multiple keyword sets to maximize coverage:
-- Financial: "revenue", "income", "profit", "margin", "eps", "cost"
-- Operating KPIs: "subscriber", "user", "customer", "unit", "arpu", "retention", "churn"
-- Segment/Product: "segment", "product", "service", "geographic"
-- Business-specific: "store", "gmv", "order", "booking", "backlog", "premium", "loan", "aum", "room", "seat", "bed", "acreage"
+## 2. Series Discovery and Archetype
+Run `discover_company_series` without a period filter, using the keywords for the company's business model in `../kpi-taxonomy.md` plus the company's own terms (start from `knowledge/{TICKER}/kpis.md` if it exists). Read the series names returned: they show what the unit is and which unit-level KPIs exist.
 
-Collect all unique series IDs. Read every series name and description returned. **This is how you learn what kind of business this is and what unit-level KPIs Daloopa tracks for it.**
+Classify the business. The archetype sets the unit and the structure of the report:
 
-Based on series availability, classify the business into one of these archetypes (or a hybrid). This classification drives the entire report structure:
-
-| If you find series like... | Archetype | Unit = |
+| Series found | Archetype | Unit |
 |---|---|---|
-| ARR, MRR, net dollar retention, customers, ACV, churn, CAC, LTV | **SaaS / Subscription** | Customer or subscription |
-| Store count, same-store sales, AUV, restaurant-level margin, new openings | **Unit-based retail / Restaurant** | Store or unit |
-| GMV, take rate, orders, AOV, active buyers/sellers | **Marketplace / E-commerce** | Order or transaction |
-| Subscribers, ARPU, churn, content spend per sub | **Consumer subscription (media/streaming)** | Subscriber |
-| Premiums written, loss ratio, combined ratio, policies in force | **Insurance** | Policy |
-| NIM, loans, deposits, provision for credit losses, NCOs | **Banking / Lending** | Loan or account |
-| ASP, units shipped, cost per unit, gross margin per unit | **Hardware / Manufacturing** | Unit shipped |
-| AUM, management fee rate, performance fees, fund flows | **Asset Management** | Dollar of AUM |
-| Revenue per available room (RevPAR), occupancy, ADR | **Hospitality / Lodging** | Room night |
-| RPM, RASM, CASM, load factor, ASMs | **Airlines / Transportation** | Available seat mile |
-| Revenue per user, DAU, MAU, ARPU, engagement | **Digital platform / Advertising** | User |
-| Beds, admissions, revenue per admission, case mix | **Healthcare facilities** | Admission or bed |
-| Acreage, production per acre, realized price per unit | **Commodity / E&P** | Unit of production |
+| ARR, net retention, customers, churn | SaaS / subscription | Customer or subscription |
+| Store count, same-store sales, AUV, unit-level margin | Unit-based retail / restaurant | Store |
+| GMV, take rate, orders, AOV, active buyers | Marketplace / e-commerce | Order |
+| Subscribers, ARPU, churn | Consumer subscription | Subscriber |
+| Units shipped, ASP | Hardware / manufacturing | Unit shipped |
+| DAU / MAU, ARPU | Digital platform / advertising | User |
+| Premiums, loss ratio, combined ratio, policies | Insurance | Policy, or dollar of premium |
+| NIM, loans, deposits, provisions, charge-offs | Banking / lending | Dollar of earning assets |
+| AUM, fee rate, flows | Asset management | Dollar of AUM |
+| RevPAR, occupancy, ADR | Lodging | Available room night |
+| ASMs, load factor, RASM, CASM | Airlines | Available seat mile |
+| Production, realized price, unit cost | Commodity / E&P | Unit of production |
 
-If the business is a hybrid or doesn't fit neatly, construct a custom framework from the available series. The archetype is a starting guide, not a constraint.
+Handling the cases that do not fit:
+- **Hybrid or multi-segment**: analyze the largest segment, or the one the user names, and cover the others in a short table.
+- **Financials**: use the archetype's own build (spread and credit cost per dollar of assets; loss and expense ratio per dollar of premium). Do not force a customer or store framework onto them.
+- **No unit data disclosed** (for example a company that stopped reporting units and ASPs): say so at the top, and decompose at the finest level reported (segment revenue and segment margin). Do not estimate units.
+- **Pre-revenue**: cash burned per unit of progress and runway; skip profitability.
 
-**Edge cases:**
-- **Diversified / multi-segment companies**: Pick the largest or most analytically interesting segment for primary analysis. Note other segments briefly. If the user specifies a segment, focus there.
-- **Pre-revenue / early-stage companies**: Focus on burn rate per unit of growth, cash efficiency, and path to unit profitability.
-- **Financial companies (banks, insurance, asset managers)**: These have specialized unit economics. For banks, the "unit" is a dollar of assets — focus on NIM, fee income/assets, efficiency ratio, credit costs. For insurance, focus on the combined ratio decomposition. Don't force a SaaS or retail framework onto financials.
-- **Companies with no obvious unit-level KPIs in Daloopa**: Fall back to a margin bridge / operating leverage analysis using standard income statement data. Decompose revenue into whatever sub-components are available (segment, geography, product line) and analyze profitability at that level. Note the limitation.
-- **Companies that stopped disclosing unit data**: Some major companies (e.g., Apple post-2018) no longer report unit shipments or ASPs. If unit-level data is not available, adapt to the highest-resolution decomposition the data supports (e.g., segment revenue × segment margin). Clearly flag the data gap and explain what proxy you used. Do not fabricate unit estimates.
+## 3. Data Pull
+**Display window: 8 quarters. Pull window: 12 quarters**, so every displayed quarter has YoY growth (`../metrics-definitions.md` Section 1). Process with a script.
 
-## 3. Unit Economics Data Pull
-Calculate 10 quarters backward from `latest_calendar_quarter`. Pull all archetype-relevant series identified in Step 2 for those periods, plus standard financials:
-- Revenue (total and segment)
-- COGS / cost of revenue
-- Gross profit
-- Operating income
-- Net income
-- All operating KPIs relevant to the detected archetype
+- The archetype's unit and price series: units, and the **independently reported** revenue per unit (ARPU, ASP, AUV, take rate) where the company reports one
+- Total and segment revenue, cost of revenue, gross profit, operating income
+- The cost lines the per-unit work needs: sales and marketing, R&D, G&A, and any variable-cost or unit-level margin series
+- Customer flow disclosures where they exist: gross additions, churn or retention, cohort data
+- For value per unit: the share-count, debt, cash and securities items for the EV bridge (`../valuation-conventions.md` Sections 2-3)
 
-**Derived metrics** (calculate from pulled data, label each as "(calc.)" and show formulas):
-- Revenue per unit (Revenue / units)
-- Gross margin per unit
-- Contribution margin per unit (if variable costs are available)
-- Unit growth rate (QoQ and YoY)
-- Revenue per unit growth rate (QoQ and YoY)
-- Any archetype-specific derived metrics (e.g., CAC payback = CAC / (ARPU × gross margin), LTV/CAC, 4-wall margin, take rate, combined ratio)
+Run the year-to-date check on any cash-flow item used (`../metrics-definitions.md` Section 2).
 
-## 4. Qualitative Research
-Search SEC filings for context on the unit economics. Use archetype-specific search terms:
-- **SaaS**: Try "net dollar retention", "customer acquisition cost"; fallback to "expansion", "churn", "upsell"
-- **Restaurant/Retail**: Try "average unit volume", "restaurant-level margin"; fallback to "same-store", "new unit", "unit opening"
-- **Marketplace**: Try "take rate", "gross merchandise value"; fallback to "active buyers", "order volume", "monetization"
-- **Hardware/Manufacturing**: Try "average selling price", "units shipped"; fallback to "ASP", "volume", "mix"
-- **Insurance**: Try "combined ratio", "loss ratio"; fallback to "underwriting", "premium", "policy"
-- **Banking**: Try "net interest margin", "provision"; fallback to "loan growth", "credit quality", "efficiency"
-- **Digital platform**: Try "average revenue per user", "monthly active users"; fallback to "engagement", "monetization", "ARPU"
-- **General (all archetypes)**: Try "unit economics", "pricing"; fallback to "profitability", "margin", "per unit"
+## 4. Read the Filings
+Read the latest earnings call transcript in full and Item 1 of the latest 10-K (`../metrics-definitions.md` Section 7) for how management defines the unit and each KPI, pricing actions, retention and expansion commentary, unit openings and ramp, and the cost levers. Note any KPI that was redefined or dropped, with the date. Use the remaining search budget only for a specific gap.
 
-Extract management commentary on pricing, retention, expansion, new unit openings, margin levers, etc. with document citations.
+**Expert calls (optional)**: per `../data-access.md` Sections 1.8 and 8.4, for insider views on pricing power, churn, unit ramp and acquisition cost. Label as opinion and cite.
 
-**Expert calls (optional):** Call `get_expert_call_transcripts(company_id)` (see `../data-access.md` Section 1.8). If the tool is unavailable or returns a message instead of calls, skip it. Otherwise, triage by `summary` for insider views on the same unit-economics levers (pricing power, churn, CAC, unit ramp, take rate) and note where they confirm or contradict management. Label each as expert opinion and cite: `[Expert call: {interviewed_affiliation}, {call_date}]({url})`.
+## 5. Analysis
+All measures and their limits follow `../metrics-definitions.md` Section 5.
 
-## 5. Analysis & Report Synthesis
+**a. Revenue build.** Show the build from `../kpi-taxonomy.md` for this archetype over 8 quarters, with YoY growth for each component. **Reconcile it to an independent figure**: units × reported ARPU or ASP against reported segment revenue, with the gap shown and explained. Where the company reports no independent price, compute revenue per unit as revenue ÷ units, label it "(calc.)", and state that no reconciliation is possible.
 
-**Section 1: Business Model & Unit Definition (brief)**
-- 2-3 sentence description of what the "unit" is for this business
-- Why this decomposition matters for understanding the company's economics
-- What the revenue build-up looks like: units × revenue-per-unit, or equivalent
+**b. Price / volume / mix.** Decompose the YoY revenue change for the latest quarter and the latest four quarters using the formulas in `../metrics-definitions.md` Section 5. Show the residual; do not force it to zero.
 
-**Section 2: Revenue Decomposition**
-- Show the bottoms-up revenue build: how units × price/rate × utilization (or equivalent) bridges to reported revenue
-- Table: quarterly history (10 quarters) showing each component
-- Highlight which lever is driving growth: volume vs. price vs. mix
-- Include growth rates (YoY) as sub-rows beneath each metric
+**c. Unit profitability.** The archetype's unit margin over 8 quarters: gross profit per unit, contribution margin per unit where variable costs are disclosed, unit-level or four-wall margin, combined ratio, spread less credit cost. Say plainly whether it is improving or deteriorating and by how much. For hardware, work from reported cost of revenue and units only: component-level costs belong to `/bom`.
 
-**Section 3: Unit-Level Profitability**
-The core of the report. Show margin/profitability at the unit level over time:
-- For SaaS: gross margin per customer, CAC payback period, LTV/CAC ratio
-- For restaurants: 4-wall EBITDA margin, new unit payback, cash-on-cash return
-- For marketplace: contribution margin per order, after accounting for fulfillment/transaction costs
-- For insurance: loss ratio + expense ratio = combined ratio per policy
-- For hardware: gross margin per unit, cost per unit breakdown
-- Adapt to whatever the business actually is
-- Table: historical trend with period-over-period change
-- Explicitly call out whether unit economics are improving or deteriorating and by how much
+**d. Acquisition and lifetime economics.** Only where gross additions and churn or retention are disclosed: CAC, LTV, LTV/CAC and payback. Otherwise show `S&M per net add (not CAC)` and stop there.
 
-**Section 4: Cohort / Vintage Analysis (if data supports it)**
-- For subscription businesses: net retention curves, expansion vs. contraction
-- For unit-based businesses: same-store vs. new-store contribution, unit maturation
-- For lending: vintage loss curves, seasoning
-- If insufficient data for true cohort analysis, note this and substitute with proxy analysis (e.g., new customer growth rate vs. retention rate implies cohort behavior)
+**e. Cohorts.** Include this section only if the company discloses cohort or vintage data (retention by cohort, comparable versus new units, loss curves by vintage). Otherwise omit it.
 
-**Section 5: Scalability & Operating Leverage**
-- How do unit economics change as the business scales?
-- Fixed cost absorption: which costs are truly fixed vs. variable per unit?
-- Show operating leverage by plotting revenue growth vs. cost growth
-- Incremental margins: are they expanding or compressing as the business grows?
+**f. Operating leverage.** Revenue growth against growth in each cost line, and the incremental margin (`Δ operating income ÷ Δ revenue`, LTM against prior LTM; NM when revenue declined). Which costs behave as fixed.
 
-**Section 6: Key Drivers & What to Watch**
-This is the most analytically valuable section. Based on the data, identify:
-- **The 3-5 metrics that matter most** for this company's unit economics, ranked by sensitivity / impact
-- For each metric: current level, historical range, direction of travel, and what would cause it to inflect
-- **Bull case drivers**: what would improve unit economics (e.g., pricing power, mix shift to higher-margin products, operating leverage kicking in, retention improving)
-- **Bear case risks**: what would deteriorate unit economics (e.g., competitive pricing pressure, rising CAC, input cost inflation, regulatory impact on take rates)
-- Connect each driver to its P&L impact: "a 100bps improvement in net retention would add ~$X to ARR" or "each new store generates ~$Xm in 4-wall EBITDA in year 2"
+**g. Value per unit.** `EV ÷ units` (per subscriber, per store, per dollar of ARR), "(calc.)". Compare it with what a unit earns: the unit margin capitalized, or LTV where part d produced one. Is the market paying more for a unit than a unit delivers?
 
-**Section 7: Summary Assessment**
-- 3-4 sentence verdict on the health and trajectory of the company's unit economics
-- Is this a business with improving, stable, or deteriorating unit economics?
-- What is the single most important thing to monitor going forward?
+**h. Drivers.** The three to five metrics that matter most, ranked by sensitivity. For each: current level, range over the pull window, direction, and the P&L effect of a stated move (for example "100bps of net retention is about $X of ARR", with the arithmetic shown).
 
-**Analytical standards:**
-- **Three-layer density**: every data point should have context (vs. prior period, vs. peers if known) and an implication (what it means for the investment case)
-- **Show your math**: when you derive a metric (e.g., implied CAC = S&M expense / new customers added), show the calculation explicitly so the reader can verify
-- **Flag data gaps**: if a key metric for the archetype isn't available in Daloopa's data, say so explicitly and explain what proxy you used or why the analysis is limited
-- **No generic filler**: if you don't have data to support a section, skip it or shorten it. Never pad with boilerplate
-- **Source everything**: every number should be traceable. Use Daloopa source citations per the design system conventions
-- **Prefer rates and ratios over absolutes**: unit economics are about efficiency, not scale. Lead with margins, returns, and per-unit metrics. Include absolutes as context
+## 6. Save Report
+Save to `reports/{TICKER}_unit_economics.html`, written from `../report-template.html` per `../design-system.md`. Generate it with a script.
 
-## 6. Charts
-Use `infra/chart_generator.py` for charts. Include at minimum:
-1. A **revenue decomposition chart** (waterfall or time-series showing units × price → revenue)
-2. A **unit profitability trend chart** (time-series showing the key unit margin metric over time)
-3. Additional charts as warranted by the archetype (e.g., net retention waterfall for SaaS, same-store sales trend for restaurants, take rate trend for marketplaces)
+**Charts** (inline SVG; each plots only values shown in a table):
+1. **Volume and price**: 8 quarters of units as bars with revenue per unit as a line on a labelled second axis. If the story is one period's change, use the price / volume / mix waterfall from part b instead; it must foot.
+2. **Unit margin trend**: the archetype's key unit margin over 8 quarters, each point labelled.
 
-**All charts must be embedded in the HTML as base64 data URIs** (e.g., `<img src="data:image/png;base64,...">`) so the report is fully self-contained with no external file dependencies. After generating each chart PNG, read the file and convert to base64 for embedding. Do not use relative `<img src="filename.png">` paths.
+**Sections, in order:**
+1. Title, meta line, **bottom-line block**: are unit economics improving, stable or deteriorating, and what drives it; three cited numbers (typically unit growth, revenue per unit, the unit margin); what would change the view. This is the only summary.
+2. **The Unit**: two or three sentences defining the unit, the revenue build, and any disclosure gap.
+3. **Revenue Build**: the 8-quarter table with YoY sub-rows, the reconciliation line, chart 1, and the price / volume / mix table.
+4. **Unit Profitability**: the 8-quarter table and chart 2.
+5. **Acquisition and Lifetime Economics**: per part d, either the full set or the single labelled proxy row.
+6. **Cohorts**: only if disclosed.
+7. **Operating Leverage**: the growth-versus-cost table and incremental margin.
+8. **Value per Unit and Key Drivers**: parts g and h, with expert views if available.
+9. **Next steps** (`../data-access.md` Section 7): for example `/bom` for the component costs behind a hardware margin, `/read-across` if a volume or pricing change reaches suppliers and customers, `/dcf` to turn the build into a valuation. Then the footer.
 
-If chart_generator.py is unavailable, embed simple inline SVG charts directly in the HTML.
+Commentary blocks only where a table or chart supports the call. Every derived metric shows its formula in the row label or source line. Citations, firm attribution and the reuse rule follow `../data-access.md` Sections 4, 4.5 and 7.
 
-## 7. Save Report
-Save to `reports/{TICKER}_unit_economics.html` using the HTML report template from `../design-system.md`. Write the full analysis as styled HTML with the design system CSS inlined. This is the final deliverable — no intermediate markdown step needed.
+**Run the Final Checks in `../design-system.md` before saving.** In addition: the reconciliation in part a uses an independently reported figure or is stated as not possible; the price / volume / mix effects plus the residual equal the revenue change; no CAC, LTV or cohort figure rests on an undisclosed input.
 
-Structure the report with these sections:
-
-```
-<h1>{Company Name} ({TICKER}) — Unit Economics Analysis</h1>
-<p>Generated: {date}</p>
-
-<h2>Summary</h2>
-{2-3 sentences: What is the "unit"? Are unit economics improving or deteriorating? Key takeaway.}
-
-<h2>Business Model & Unit Definition</h2>
-{Section 1 content}
-
-<h2>Revenue Decomposition</h2>
-<table>
-| Component | Q(-9) | Q(-8) | ... | Q(latest) |
-{Units, revenue per unit, revenue — with Daloopa citations and YoY growth sub-rows}
-</table>
-{Commentary on volume vs. price drivers}
-
-<h2>Unit-Level Profitability</h2>
-<table>
-| Metric | Q(-9) | Q(-8) | ... | Q(latest) |
-{Archetype-specific unit margins — with Daloopa citations}
-</table>
-{Commentary on unit economics trajectory}
-
-<h2>Cohort / Vintage Analysis</h2>
-{Section 4 content, or note if insufficient data}
-
-<h2>Scalability & Operating Leverage</h2>
-<table>
-| Metric | Q(-9) | Q(-8) | ... | Q(latest) |
-{Revenue growth vs cost growth, incremental margins}
-</table>
-{Operating leverage assessment}
-
-<h2>Key Drivers & What to Watch</h2>
-{Ranked drivers with sensitivity analysis and bull/bear scenarios}
-
-<h2>Summary Assessment</h2>
-{3-4 sentence verdict}
-```
-
-All financial figures must use Daloopa citation format: `<a href="https://daloopa.com/src/{fundamental_id}">$X.XX million</a>`
-
-Tell the user where the HTML report was saved.
-
-Highlight the 2-3 most important findings about the company's unit economics and what they signal for the investment case.
+Tell the user where the report was saved, and give the two or three findings that matter most for the investment case, including the main disclosure gap if there is one.

@@ -6,99 +6,78 @@ argument-hint: TICKER
 
 Update existing coverage for the company specified by the user: $ARGUMENTS
 
-**Before starting, read `../data-access.md` for data access methods and `../design-system.md` for formatting conventions.** Follow the data access detection logic and design system throughout this skill.
+**Before starting, read `../research-note/SKILL.md` and `../build-model/SKILL.md` (this skill re-runs their phases), `../earnings-methods.md` (ingestion gate, earnings dates, reaction window, the expectations bar, implied remainder) and `../data-access.md` (tools, citations, reuse).** This skill defines only how to detect a new quarter, what to refresh, and how to report what changed.
 
-This skill refreshes existing deliverables with the latest quarterly data, highlights what changed, and re-renders both outputs.
+## Phase 1 — Load Existing Coverage
 
-## Phase 1 — Load Existing Context
-Check for existing context files in `reports/.tmp/`:
+Look for:
 - `reports/.tmp/{TICKER}_context.json` (research note context)
 - `reports/.tmp/{TICKER}_model_context.json` (model context)
 
-If neither exists, tell the user: "No existing coverage found for {TICKER}. Run `/initiate {TICKER}` first to create initial coverage." and stop.
+If neither exists, tell the user there is no coverage to update and to run `/initiate {TICKER}`, then stop.
 
-Read the existing context(s) to understand what periods and data were previously gathered.
+Read the prior period coverage from the saved context: `data_through` and `periods` in the note context; `periods` in the model context. A context written by an earlier version of these skills may lack `data_through`: use the last entry of `periods`, or the latest period label in its financials table, and say you inferred it.
 
-## Phase 2 — Identify New Data
-Look up the company using `discover_companies`. Capture `company_id`, `latest_calendar_quarter` (anchor for all period calculations — see `../data-access.md` Section 1.5), and `latest_fiscal_quarter`. Note the firm name for report attribution (default: "Daloopa") — see `../data-access.md` Section 4.5.
-Compare to the periods in existing context. Determine which new quarters need to be pulled.
+Copy both contexts to `reports/.tmp/{TICKER}_context_prev.json` and `reports/.tmp/{TICKER}_model_context_prev.json` before changing anything.
 
-If no new quarters are available, tell the user: "Coverage is already current through {latest_period}. No new data to update." and stop.
+## Phase 2 — Is There a New Quarter?
 
-## Phase 3 — Pull Fresh Data
-Pull data for ALL periods (not just new ones) to ensure consistency:
-- Full Income Statement, Balance Sheet, Cash Flow
-- Segments, KPIs, Guidance
-- Share count, buyback activity
+Run the standard company setup (`../data-access.md` Section 1.2), then the ingestion gate in `../earnings-methods.md` Section 1.
 
-This refreshes the entire dataset, catching any Daloopa revisions to prior quarters.
+| Situation | Action |
+|---|---|
+| `latest_calendar_quarter` is later than the saved `data_through` | Proceed. |
+| It equals `data_through`, and a results release exists for a later quarter | The print is filed but not ingested. Tell the user, and offer `/earnings-flash {TICKER}` for a first read from the filing. Do not update the note and model from a filing alone: wait for structured data. Stop. |
+| It equals `data_through`, and no later release exists | Tell the user coverage is current through that quarter. Stop, unless they ask for a price-only refresh (Phase 4 and the valuation sections only). |
 
-## Phase 4 — Market Data Refresh
-Get current prices, trading multiples, and risk-free rate (see ../data-access.md Section 2).
+## Phase 3 — Refresh the Data
 
-Also refresh peer multiples if comps data exists in context.
+Re-pull the full 12-quarter window, not just the new quarter, exactly as `/research-note` Phases B-D and `/build-model` Phase 2 specify (including the year-to-date check). This catches restatements and revisions to earlier quarters.
 
-## Phase 5 — Re-run Projections
-With updated historical data, re-run projections. If a projection engine is available (see ../data-access.md Section 5), use it. Otherwise project manually.
+## Phase 4 — Market, Reaction, Peers, News
 
-## Phase 6 — Diff Analysis
-Save the new context alongside the old:
-- Write new context to `reports/.tmp/{TICKER}_context_new.json`
-- Run: `python infra/report_differ.py --old reports/.tmp/{TICKER}_context.json --new reports/.tmp/{TICKER}_context_new.json --output reports/.tmp/{TICKER}_diff.json`
-- Read the diff to understand what changed
+- Latest close and the multiples recomputed on the refreshed fundamentals (`../valuation-conventions.md`).
+- The price reaction to the new print, with the release date taken from filing dates and the window defined in `../earnings-methods.md` Sections 2-3.
+- Peer prices and multiples, for the same peer set as before unless there is a reason to change it; say if it changed.
+- News and catalysts since the prior `date`, by the sourcing order in `/research-note` Phase H.
 
-Key changes to highlight:
-- Revenue/EPS beats or misses vs prior estimates
-- Margin changes (expansion or compression)
-- Guidance changes (raised, lowered, maintained)
-- New KPI data points
-- Share count changes (buyback acceleration/deceleration)
-- Valuation changes (price moved, multiples shifted)
+## Phase 5 — Re-run Projections and Valuation
 
-## Phase 7 — Update Qualitative Sections
-Search filings for the new quarter(s):
-- Earnings highlights and management commentary
-- Updated guidance language
-- New risk factors or strategic shifts
-- Update investment thesis if data warrants it
+Re-run `/build-model` Phase 4 and `/research-note` Phase G on the refreshed data, with the same method as before unless the new quarter invalidates it (say so if it does). Where full-year guidance changed, compute the implied remainder (`../earnings-methods.md` Section 6).
 
-Revise the executive summary and key findings to reflect the latest quarter.
+## Phase 6 — What Changed
 
-## Phase 8 — Re-render Outputs
-Update charts with new data points, then re-render:
+Build the change summary yourself, with a script, keyed by period and metric. `infra/report_differ.py` is not suitable as the source of this summary: it compares lists by position, so when the 8-quarter window rolls forward it reports every cell as changed without saying which period moved. You may run it for a raw structural diff (`--old ..._prev.json --new ...`) and keep the output in `reports/.tmp/{TICKER}_diff.json`, but do not quote its counts.
 
-**Research Note:**
-1. Overwrite context: `reports/.tmp/{TICKER}_context.json`
-2. Re-generate charts with updated data
-3. Run: `python infra/docx_renderer.py --template templates/research_note.docx --context reports/.tmp/{TICKER}_context.json --output reports/{TICKER}_research_note.docx`
+From the previous and new contexts (note and model), produce:
 
-**Excel Model:**
-1. Overwrite context: `reports/.tmp/{TICKER}_model_context.json`
-2. Run: `python infra/excel_builder.py --context reports/.tmp/{TICKER}_model_context.json --output reports/{TICKER}_model.xlsx`
+1. **The new quarter**: each headline metric with its value, YoY and sequential change, and its verdict against guidance with the benchmark named (`../earnings-methods.md` Section 4). "Beat" and "miss" are never used for a year-over-year change, and "versus prior estimates" means the previous model's projection for this quarter: show that comparison as actual versus prior projection, by metric, from the model context.
+2. **Revisions to earlier quarters**: for every period present in both contexts, any metric whose value differs, with old and new values. Label these as restatements or data revisions.
+3. **Guidance**: raised, lowered or maintained for the same target period, and the implied remainder.
+4. **Projections**: prior versus new, by projected year, for revenue, operating margin, EPS and unlevered FCF, with the reason for each change.
+5. **Valuation**: prior versus new price, DCF implied price, peer-implied range and each bridge item.
+6. **KPIs**: new datapoints, and any KPI that was dropped or redefined.
 
-## Phase 9 — Change Summary
-Present a clear summary of changes to the user:
+## Phase 7 — Update the Qualitative Sections
 
-```
-## {TICKER} Coverage Update — {new_quarter} Added
+Read the new quarter's earnings call transcript in full (`../earnings-methods.md` Section 7), then update the thesis, risks, tensions and monitors where the quarter changes them. Use only expert calls dated since the prior update (`../data-access.md` Sections 1.8 and 8.4).
 
-### Key Changes
-- Revenue: $XX.XB vs $XX.XB prior quarter (+X.X% QoQ, +X.X% YoY)
-- EPS: $X.XX vs $X.XX guidance (beat/miss by X.X%)
-- Gross Margin: XX.X% vs XX.X% prior quarter (+/- XXbps)
-- {other notable changes}
+Revise the bottom line. If the quarter changes the call, say so in the call itself and in the change summary.
 
-### Projection Updates
-- {what changed in forward estimates and why}
+If `knowledge/{TICKER}/thesis.md` exists with `status: active`, note for each pillar whether the new KPIs moved toward its confirm or its break threshold. Do not edit that file: scoring belongs to `/thesis-tracker`.
 
-### Valuation Impact
-- DCF implied price: $XXX (was $XXX, change of +/-X%)
-- Comps implied range: $XXX - $XXX
+## Phase 8 — Re-write the Outputs
 
-### Files Updated
-- Research note: reports/{TICKER}_research_note.docx
-- Excel model: reports/{TICKER}_model.xlsx
-- Diff report: reports/.tmp/{TICKER}_diff.json
-```
+Run the checks first (`/research-note` Phase K, `/build-model` Phase 6, and the agreement checks in `/initiate` if both outputs exist). Then:
 
-All financial figures must use Daloopa citation format: [$X.XX million](https://daloopa.com/src/{fundamental_id})
+- **Research note.** Overwrite `reports/.tmp/{TICKER}_context.json` (with the new `data_through` and `periods`) and rewrite `reports/{TICKER}_research_note.html` per `/research-note` Phase K. If a context from an earlier version lacks keys in the current checklist, fill them. If the prior note was a Word file, leave it in place, write the HTML note beside it, and tell the user the format changed.
+- **Excel model.** Overwrite `reports/.tmp/{TICKER}_model_context.json` and the source list, and rebuild per `/build-model` Phase 7.
+
+## Phase 9 — Report to the User
+
+Give the change summary from Phase 6 in this order: the new quarter; the stock's reaction; guidance and implied remainder; revisions to earlier quarters; projection changes; valuation before and after; the call and whether it changed; thesis pillars that moved.
+
+Then:
+- **Files updated**, with paths, and the saved previous contexts.
+- **Now stale.** Other outputs for this ticker in `reports/` whose sidecar or `daloopa-quarter` meta tag shows a quarter earlier than the new one (earnings outputs carry the quarter in the filename, `{TICKER}_{skill}_{YYYYQn}.html`). List them as candidates to re-run; do not reuse their figures.
+- **Offer, do not run:** `/knowledge-base {TICKER} refresh` if a knowledge base exists; `/thesis-tracker {TICKER}` if a thesis exists; otherwise the 2-3 skills that fit what changed (`../data-access.md` Section 7), such as `/read-across`, `/call-diff` or `/guidance-tracker`.

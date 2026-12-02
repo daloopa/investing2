@@ -6,177 +6,64 @@ argument-hint: TICKER
 
 Generate a concise company tearsheet for the company specified by the user: $ARGUMENTS
 
-This should be a quick, one-page overview — the kind of snapshot an analyst pulls up before a meeting.
+**Before starting, read `../data-access.md` (tools, citations, reuse), `../design-system.md` and `../report-template.html` (report format), `../metrics-definitions.md` (EBITDA, FCF, pull windows, year-to-date cash flows), `../valuation-conventions.md` (share count, EV, multiples, sector gate) and `../kpi-taxonomy.md` (operating KPIs).** Those files define the metrics; this skill does not restate formulas.
 
-**Before starting, read `../data-access.md` for data access methods and `../design-system.md` for formatting conventions.** Follow the data access detection logic and design system throughout this skill.
+A tearsheet is the snapshot an analyst pulls up before a meeting. **It is short by design: one screen of conclusions, one financial table, one multiples table, one KPI table, one chart.** Target two printed pages and do not exceed them. Anything that needs more room belongs in the skill named under Next steps.
 
-Follow these steps:
+## 1. Setup and Sector Gate
+Run the standard company setup (`../data-access.md` Section 1.2).
 
-## 1. Company Lookup
-Look up the company by ticker using `discover_companies`. Capture:
-- `company_id`
-- `latest_calendar_quarter` — anchor for all period calculations below (see `../data-access.md` Section 1.5)
-- `latest_fiscal_quarter`
-- Firm name for report attribution (default: "Daloopa") — see `../data-access.md` Section 4.5
+**Sector gate** (`../valuation-conventions.md` Section 1): for banks, insurers and other balance-sheet financials, replace EBITDA, FCF and EV-based multiples with the measures the gate names (P/E, P/TBV, ROE, and the capital or underwriting KPIs from `../kpi-taxonomy.md`). For REITs use FFO-based measures. Say in the report which basis is used.
 
-## 1b. Current Stock Price
-Get the current stock price using `get_stock_prices` (see `../data-access.md` Section 1.7). Pass `company_id` and `dates` for the 3 most recent calendar days — use the most recent returned close price. Include the price, date, and a simple context line (e.g., 52-week range or YTD change if you have enough history from a quick `start_date`/`end_date` pull of the last 12 months). Display this prominently at the top of the report next to the company name.
+## 2. Data Pull
+**Display window: 8 quarters. Pull window: 15 quarters**, which supports YoY growth on all 8 displayed quarters and LTM multiples at 12 quarter-ends (`../metrics-definitions.md` Section 1). Process the pull with a script (`../data-access.md` Section 8.1).
 
-## 2. Key Financials
-Calculate periods backward from `latest_calendar_quarter` (8 quarters total: last 4 + year-ago for each to enable YoY):
-Pull:
-- Revenue
-- Gross Profit
-- Operating Income
-- EBITDA (if not reported, compute as Operating Income + D&A — label it "EBITDA (calc.)" in the report)
-- Net Income
-- Diluted EPS
-- Operating Cash Flow
-- CapEx (Purchases of property, plant and equipment)
-- Free Cash Flow (compute as Operating Cash Flow - CapEx — label it "FCF (calc.)" in the report)
+- **Financials**: revenue, gross profit, operating income, D&A, net income, diluted EPS, operating cash flow, capex
+- **Valuation inputs**: the share-count, debt, cash and securities items the EV bridge needs (`../valuation-conventions.md` Sections 2-3)
+- **Operating KPIs**: discover without a period filter first, using `../kpi-taxonomy.md` and `knowledge/{TICKER}/kpis.md` if it exists. Choose the **three** business-driver KPIs that best explain the stock. Financial line items, share count and buybacks are not KPIs. A metric the company only mentions on calls and Daloopa does not carry as a series is shown as cited commentary, not as a table row. If the company discloses fewer than three, show what exists and state the disclosure gap in one line.
+- **Segment revenue** for the latest quarter and the same quarter a year earlier
 
-For any derived/computed metric, mark it with "(calc.)" so the reader knows it's not directly sourced.
+Run the year-to-date check on cash-flow items and the split check on per-share figures before computing anything (`../metrics-definitions.md` Section 2; `../valuation-conventions.md` Section 5). EBITDA and FCF follow `../metrics-definitions.md` Section 4.
 
-## 3. Key Operating KPIs
-This section is strictly for **business-driver metrics** — the operational numbers that actually move revenue and earnings. Do NOT put financial statement items (D&A, share count, buybacks, dividends) here — those belong in the financials or capital return sections.
+## 3. Prices and Multiples
+One `get_stock_prices` range covering the last three years (`../data-access.md` Section 1.7). From it, with a script: the latest close, the 52-week high and low on a closing basis, the year-to-date change, and the close at each of the 12 fiscal quarter-ends.
 
-First, think about what the most important KPIs are for THIS specific company based on its business model and what drives its valuation. For example:
-- **SaaS/cloud**: ARR, net revenue retention, RPO/cRPO, customers >$100K, cloud gross margin
-- **Consumer tech**: DAU/MAU, ARPU, engagement metrics, installed base, paid subscribers
-- **E-commerce/marketplace**: GMV, take rate, active buyers/sellers, order frequency
-- **Retail**: same-store sales, store count, average ticket, transactions
-- **Telecom/media**: subscribers, churn, ARPU, content spend
-- **Hardware**: units shipped, ASP, attach rate, installed base, products vs services gross margin split
-- **Financial services**: AUM, NIM, loan growth, credit quality metrics
-- **Pharma/biotech**: pipeline stage, patient starts, scripts, market share
-- **Industrials/energy**: backlog, book-to-bill, utilization, production volumes
+Compute EV/Sales, EV/EBITDA, P/E and FCF yield exactly as defined in `../valuation-conventions.md` Sections 2-4, now and at each of the 12 quarter-ends. For each multiple report: current, median, low and high of the 12, the current reading against the median, and `n`. Apply the NM rules; a multiple that is NM today is shown as "NM" with the reason.
 
-Then search for those specific KPIs by name, plus cast a wider net for anything else Daloopa has. Also search for:
-- Segment/product revenue breakdown
-- Geographic revenue breakdown
+One sentence of interpretation: is the stock cheaper or dearer than its own three-year record, and did growth and margins move the same way? This is a snapshot, not a valuation.
 
-**If the company discloses few operational KPIs** (e.g., Apple stopped reporting iPhone units in 2019), acknowledge the disclosure gap explicitly rather than padding the section with financial metrics. A short note like "Apple does not disclose unit volumes or ASPs; segment revenue is the finest granularity available" is more informative than showing D&A and buybacks as fake KPIs.
+## 4. Latest Call
+Read the most recent earnings call transcript in full (`../data-access.md` Section 8.3; non-internal version). Take from it: a two-sentence business description if `knowledge/{TICKER}/business.md` does not supply one, the three most important recent developments, and the outstanding guidance. Use searches only for a specific gap.
 
-**Always search broadly** — companies often disclose more KPIs than you'd expect. For Apple, beyond segment revenue, Daloopa also has: installed base active devices (~2.5bn), products gross margin vs services gross margin (the mix shift story), and paid subscriptions. These are real operational metrics. Search with keywords like "installed", "active", "subscriber", "margin" by segment, not just the obvious financial terms.
+**Expert calls (optional)**: per `../data-access.md` Sections 1.8 and 8.4. At most one bullet, the most notable recent insider view, labelled as opinion and cited.
 
-Pull for the same period as financials.
+**News (optional)**: add up to three dated items only from the company's own 8-Ks, press releases or investor-relations newsroom (`../data-access.md` Section 8.6). Do not run generic news searches. If nothing citable is found, omit the section.
 
-## 3b. Capital Return
-Pull share count, share repurchases, and dividends paid for the same periods. This is a separate section from operating KPIs — it shows how the company is returning cash to shareholders.
+## 5. Tensions and Monitors
+- **Three key tensions**: the bull/bear debates that matter most, one line each in the form "{bullish factor} vs {bearish factor}", each tied to a number in the report. At least one comes from the multiples.
+- **Three monitors**: the metrics to check next quarter, each as "metric: current value; above X confirms {what}; below Y signals {what}".
 
-## 4. Compute Key Ratios
-Show trend over the last 4 quarters with YoY change for EACH quarter (not just the earliest):
-- Gross Margin %
-- Operating Margin %
-- EBITDA Margin %
-- Net Margin %
-- Revenue Growth (YoY)
-- EPS Growth (YoY)
+If `knowledge/{TICKER}/thesis.md` exists with `status: active`, relate the tensions to its pillars.
 
-If the company has strong seasonality (e.g., retail Q4, back-to-school, etc.), add a brief note flagging it so YoY comparisons are read in context rather than sequential QoQ.
+## 6. Save Report
+Save to `reports/{TICKER}_tearsheet.html`, written from `../report-template.html` per `../design-system.md`.
 
-## 5. Recent Developments
-Search the most recent 2 quarters of filings. Try multiple keyword searches to get coverage:
-- First search: company name + "results" or "record" for earnings highlights
-- Second search: "outlook" or "guidance" or "expect" for forward-looking commentary
-- Third search: strategy-specific terms relevant to the company (e.g., "AI", "cloud", "subscribers", "margin")
-- If a search returns empty, try broader single-keyword searches before giving up
+**One chart** (inline SVG): 8 quarterly revenue bars with the YoY growth line on a labelled second axis. Every plotted value is in the financials table.
 
-Extract:
-- Business description / what the company does (2-3 sentences)
-- Key recent developments or announcements
-- Management's top priorities or strategic focus areas
-- Any notable management quotes (with document citations)
-Keep this brief — 3-5 bullet points max.
+**Sections, in order:**
+1. **Title and meta line**: company, ticker, date; latest close and its date; 52-week range; year-to-date change.
+2. **Bottom-line block**: one sentence on the state of the business and whether the valuation is warranted; three cited numbers (typically growth, a margin or the lead KPI, and one multiple against its own median); what would change the view. This is the only summary: no executive summary, no introduction.
+3. **Business description**: two sentences.
+4. **Key Tensions**: the three lines from Step 5.
+5. **Financials and Margins (8 quarters)**: one table. Rows: revenue and YoY; gross margin; operating income and operating margin; EBITDA (calc.); net income; diluted EPS and YoY; levered FCF (calc.). Use `class="wide"`. The chart follows it. If the business is strongly seasonal, say so in the source line.
+6. **Valuation vs. Own History**: one table. Rows: the four multiples. Columns: current, 3-year median, low, high, current vs. median, n. Under it, one line giving diluted market cap, EV and the share-count basis, a footnote that prices are adjusted, and the sentence of interpretation.
+7. **Operating KPIs (8 quarters)**: one table with the three KPIs, and the latest-quarter segment mix with YoY growth as a final group of rows.
+8. **Recent Developments**: three bullets from the call, with citations; the optional expert-call bullet; the optional news items.
+9. **What to Watch**: the three monitors.
+10. **Next steps** (`../data-access.md` Section 7): for example `/reverse-dcf` if the multiples are stretched, `/inflection` if a KPI is turning, `/bull-bear` to work through the tensions. Then the footer.
 
-**Expert calls (optional):** Call `get_expert_call_transcripts(company_id)` (see `../data-access.md` Section 1.8). If the tool is unavailable or returns a message instead of calls, skip it. Otherwise, triage by `summary` and add 1-2 bullets with the most notable recent insider view (demand, pricing, competition), labelled as expert opinion and cited: `[Expert call: {interviewed_affiliation}, {call_date}]({url})`.
+At most one commentary block, under the financials table, and only if it supports the call. Citations, firm attribution and the reuse rule follow `../data-access.md` Sections 4, 4.5 and 7.
 
-## 6. Five Key Tensions
-Identify the 5 most critical bull/bear debates for this stock. Each tension is a single line that frames both sides. Alternate between bullish-leaning and bearish-leaning tensions. Every tension must reference a specific data point from the analysis above.
+**Run the Final Checks in `../design-system.md` before saving.**
 
-Format as a numbered list:
-1. "[Bullish factor] vs [Bearish factor]" — cite the specific metric
-2. "[Bearish factor] vs [Bullish factor]" — cite the specific metric
-...etc.
-
-This goes at the top of the report, right after the Company Overview — it gives the reader the bull/bear framing before they dive into the data.
-
-## 7. News Snapshot
-Run 2 WebSearch queries to gather recent context:
-1. `"{TICKER} {company_name} news {current_year}"` — recent headlines
-2. `"{TICKER} catalysts risks {current_year}"` — forward-looking events
-
-**Source quality (MANDATORY):** Follow `../data-access.md` Section 2.5 — cite only primary sources (SEC filings, IR pages, press releases, transcripts) and Tier-1 financial press (Reuters, Bloomberg, WSJ, FT). Never use or cite Yahoo Finance editorial, Benzinga, Seeking Alpha, Motley Fool, Zacks, TipRanks, StockTwits, Reddit, or similar aggregators/blogs.
-
-Distill into **3-5 key events** from the last 6 months, reverse chronological. Each event: date, one-line headline, sentiment tag (Positive / Negative / Mixed / Upcoming). Keep it tight — this is a tearsheet, not a research note.
-
-## 8. What to Watch
-Build a **Quantitative Monitors** list — 5 metrics with explicit thresholds:
-- Format: "Metric: current value → bull threshold / bear threshold"
-- Example: "Gross Margin: 45.2% → above 46% confirms pricing power / below 43% signals cost pressure"
-
-Choose the 5 metrics that matter most for THIS company's thesis based on the data you pulled above. These should be actionable — an analyst should be able to check these next quarter and know whether the thesis is intact.
-
-## 9. Save Report
-Save to `reports/{TICKER}_tearsheet.html` using the HTML report template from `../design-system.md`. Write the full analysis as styled HTML with the design system CSS inlined. This is the final deliverable — no intermediate markdown step needed.
-
-Structure the report with these sections:
-
-```
-<h1>{Company Name} ({TICKER}) — Tearsheet</h1>
-<p>Generated: {date}</p>
-
-<h2>Company Overview</h2>
-{2-3 sentence description from filings}
-
-<h2>Five Key Tensions</h2>
-{numbered list of 5 bull/bear debates with data citations}
-
-<h2>Key Financials (Last 4 Quarters)</h2>
-<table>
-| Metric | Q(oldest) | Q | Q | Q(latest) |
-{table with Daloopa citations; derived metrics marked (calc.)}
-</table>
-
-<h2>Segment / Geographic Breakdown</h2>
-{segment revenue table or geographic revenue table, whichever is more relevant}
-
-<h2>Key Operating KPIs</h2>
-<table>
-| KPI | Q(oldest) | Q | Q | Q(latest) |
-{table with Daloopa citations — ONLY business-driver metrics, NOT financial items}
-{if few KPIs available, note the disclosure gap}
-</table>
-
-<h2>Capital Return</h2>
-<table>
-| Metric | Q(oldest) | Q | Q | Q(latest) |
-{share count, buybacks, dividends — separate from operating KPIs}
-</table>
-
-<h2>Margins & Growth</h2>
-<table>
-| Metric | Q(oldest) | Q | Q | Q(latest) |
-| Gross Margin % | X% | X% | X% | X% |
-| ... | ... | ... | ... | ... |
-| Rev Growth YoY | X% | X% | X% | X% |
-| EPS Growth YoY | X% | X% | X% | X% |
-{each cell shows the YoY change for THAT quarter}
-{note on seasonality if applicable}
-</table>
-
-<h2>Recent Developments</h2>
-<ul>{bullet points from filings with document citations}</ul>
-
-<h2>News Snapshot</h2>
-{3-5 recent events with date, headline, sentiment tag}
-
-<h2>What to Watch</h2>
-{5 quantitative monitors with current value and bull/bear thresholds}
-```
-
-All financial figures must use Daloopa citation format: `<a href="https://daloopa.com/src/{fundamental_id}">$X.XX million</a>`
-
-Tell the user where the HTML report was saved.
-
-Give a 2-3 sentence summary of the company's current state, including an honest assessment: What is the single biggest risk or concern? Does the current valuation (price, implied multiples) seem warranted given the growth trajectory? What would make you cautious about owning this stock?
+Tell the user where the report was saved, and give a two-sentence read: the biggest risk, and whether the valuation looks warranted against the growth trajectory and the stock's own history.

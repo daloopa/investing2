@@ -6,161 +6,59 @@ argument-hint: TICKER
 
 Generate a rapid earnings flash for the company specified by the user: $ARGUMENTS
 
-This is a lightweight, speed-focused version of `/earnings-review` — designed for a quick first read within minutes of a filing. It pulls just enough context from Daloopa to frame BEAT/MISS verdicts, then focuses on what's new and surprising.
+**Before starting, read `../data-access.md`, `../design-system.md` (with `../report-template.html`), `../earnings-methods.md` and `../kpi-taxonomy.md`.**
 
-**Before starting, read `../data-access.md` for data access methods and `../design-system.md` for formatting conventions.** Follow the data access detection logic and design system throughout this skill.
+This is the first read of a print: one screen that says what was reported, how it compares, what changed in guidance, and what to worry about. It is built for speed, so it reads one document, runs no searches, uses no expert calls and does no read-throughs. `/earnings-review` is the full analysis.
 
-## 1. Company Lookup
+## 1. Setup and Ingestion Gate
+Run the standard company setup (`../data-access.md` Section 1.2). To keep it quick, from `knowledge/{TICKER}/` read only `index.md` and `kpis.md` (the series map replaces discovery).
 
-Look up the company by ticker using `discover_companies`. Capture:
-- `company_id`
-- `latest_calendar_quarter` — anchor for all period calculations (see `../data-access.md` Section 1.5)
-- `latest_fiscal_quarter`
-- Firm name for report attribution (default: "Daloopa") — see `../data-access.md` Section 4.5
+Then run the ingestion gate in `../earnings-methods.md` Section 1 before anything else. It decides which quarter this flash covers (call it **Q0**) and where the figures come from:
+- **Ingested**: figures come from `get_company_fundamentals`, cited by `id`.
+- **Filed but not yet ingested**: figures come from the results release, each labelled "(per filing)" with the document citation, and the report says at the top that structured data is pending.
+- **Not available**: stop and tell the user, as the gate specifies.
 
-## 2. Prior Quarter Context (4 Quarters)
+If `reports/{TICKER}_earnings_prep_{Q0}.html` exists (check its `daloopa-quarter` tag), read its bar table and its three metrics with thresholds: the flash scores the print against them.
 
-Calculate 4 quarters backward from `latest_calendar_quarter`. Search for and pull these core metrics:
+## 2. Pull the Numbers
+**Display:** Q0, the prior quarter and the year-ago quarter. **Pull:** 6 quarters ending at Q0 (so year-over-year growth exists for both Q0 and the prior quarter).
 
-**Income Statement:**
-- Revenue / Net Sales
-- Gross Profit
-- Operating Income / EBIT
-- Net Income
-- Diluted EPS
+- Revenue, gross profit, operating income, net income, diluted EPS
+- Operating cash flow and capex (check for year-to-date reporting per `../metrics-definitions.md` Section 2 before computing FCF)
+- Segment revenue
+- The 3-5 operating KPIs that matter most for this business (`../kpi-taxonomy.md`, or the knowledge-base series map)
+- Guidance series for two periods: the quarter before Q0 (it holds the guide **for** Q0) and Q0 (it holds the **new** guide). The filing convention and pairing rules are in `../earnings-methods.md` Section 5.
 
-**Cash Flow:**
-- Operating Cash Flow
-- Free Cash Flow (or CapEx to compute it)
+## 3. Read the Release
+List Q0's documents with `discover_company_documents` and read the results press release in full with `get_document_content`. Read the call transcript too only if it is already available; do not wait for it and do not run `search_documents`. Take from the documents: new guidance and its wording, items management calls out as one-time, and any metric that was in the prior release and is missing from this one (read the prior release's metric list to check; `../earnings-methods.md` Section 7 says what can be concluded from what).
 
-This is lighter than `/earnings-review` (4Q vs 8Q, no cost structure breakdown). The goal is just enough history to frame the latest quarter's results — not a full trend analysis.
+If no release is available, build the flash from fundamentals alone and say so at the top.
 
-## 3. Company-Specific KPIs
+## 4. Price Reaction
+Compute the reaction per `../earnings-methods.md` Sections 2 and 3 (release date from the filing date; state the convention). If the close after the release does not exist yet, write "reaction not yet available". Never estimate it.
 
-Think about the 3-5 most important KPIs for THIS company based on its business model. Search for those specific KPIs and pull for the same 4-quarter period. Also search for:
-- Segment/product revenue breakdown
-- Geographic revenue breakdown (if material)
+## 5. Verdicts
+Write three to five verdicts. Naming and vocabulary follow `../earnings-methods.md` Section 4 exactly:
+- BEAT / MISS / IN-LINE only against a named benchmark, classified per Section 5.2: "BEAT vs guide (above the high end)", "MISS vs consensus ({source})". Use the guidance-implied bar only if the prep report or a fresh `/guidance-tracker` report supplies it.
+- Comparisons with the prior year or quarter use UP / DOWN / ACCELERATED / DECELERATED.
+- A guidance verdict (RAISED / CUT / MAINTAINED / INTRODUCED / WITHDRAWN) compares two guides for the **same target period** only.
 
-Keep this targeted — discover the critical operating metrics, not everything available.
+Format: **VERDICT and benchmark | number, cited | one sentence of context.** For example: "**BEAT vs guide (above the high end) | Revenue $95.4bn, guide $89-93bn | first quarter above the range in a year, driven by iPhone**", or "**DECELERATED | Services +9.8% YoY from +12.1% | third straight quarter of slower growth**".
 
-## 4. Guidance Series
+## 6. Save the Flash
+Save to `reports/{TICKER}_earnings_flash_{Q0}.html`, where Q0 is the calendar quarter (`YYYYQn`), with `<meta name="daloopa-quarter" content="{Q0}">` in the head. Use the `<style>` block from `../report-template.html` unchanged. Target: one screen (`../earnings-methods.md` Section 10).
 
-Search for guidance series (revenue guidance, EPS guidance, margin guidance, any KPI guidance). If available, pull guidance data for the latest 2 quarters so you can compare the most recent actual results against what management guided.
+Contents, in order:
+1. A banner: `<div style="background: #C0392B; color: white; text-align: center; padding: 8px 16px; font-weight: bold; letter-spacing: 2px; margin-bottom: 16px;">EARNINGS FLASH — FIRST READ</div>`, then `<p class="footnote">` with one line: first read only, and which documents it is based on.
+2. Title "{TICKER} Earnings Flash — {fiscal label of Q0}" and the meta line.
+3. **Bottom-line block. It is the flash**, not a summary on top of it: the call is the one-sentence verdict on the print (with the price reaction if available), the three bullets are the three most important verdicts from Step 5, and the flip line names what on the call or in the 10-Q would change this first read. Any remaining verdicts follow as a short list.
+4. **Key numbers table**: rows are revenue, the key margin, EPS, FCF (calc.), segments and KPIs; columns are Q0, the year-ago quarter, YoY change, the prior quarter, and "vs guide" (the range and the classification, where a guide exists). One benchmark per column.
+5. **Guidance**: one small table of each guided metric with the new guide, the prior guide for the same target period, and the change. The guide for next quarter has no prior value and is shown as "introduced". If a full-year guide exists, add one line stating the implied remainder (`../earnings-methods.md` Section 6).
+6. **Flags**: up to three, each tied to a number: a guide cut or an implied cut, a dropped disclosure, cash flow diverging from earnings, a one-time item flattering the headline, a widening GAAP to non-GAAP gap. If there are none, write "No material flags on first read."
+7. **Chart: at most one.** Draw it only if at least three guided metrics have a midpoint surprise: a sorted horizontal bar of midpoint surprise by metric, all against the same benchmark (the guide), in percent for amounts or as a separate bps panel for ratios. Otherwise no chart.
+8. **Next steps**: always `/earnings-review {TICKER}`; `/read-across {TICKER}` for what the print means for suppliers, customers and peers; one more if the print calls for it (`/call-diff`, `/forensic`, `/thesis-tracker`).
+9. Footer.
 
-CRITICAL: Apply +1 quarter offset — guidance from Q(N) applies to Q(N+1) results.
+Run the Final Checks in `../design-system.md` before saving. Do them quickly but do not skip them: a wrong number in a first read is worse than a slow one.
 
-## 5. Get the Earnings Document
-
-Use `search_documents` to find the most recent earnings-related filing. Search strategy:
-1. Search for keywords `["results", "earnings"]` in the latest 1-2 calendar quarters
-2. If that returns nothing, try `["revenue"]` or `["financial"]` as broader terms
-
-Read the document content from the search results. Focus on:
-- **Earnings transcripts**: Full document (management commentary, prepared remarks, Q&A)
-- **10-Q / 10-K**: Financial statements and MD&A sections
-- **8-K**: Full document (short event-driven filings)
-
-If no document is found, proceed with the MCP fundamentals data only and note "No earnings document found — analysis based on financial data only."
-
-## 5a. Expert Call Check (optional)
-Call `get_expert_call_transcripts(company_id)` (see `../data-access.md` Section 1.8). If the tool is unavailable or returns a message instead of calls, skip this step and leave expert-call content out of the report.
-
-Otherwise, keep it fast: triage by `summary` only and read `content` just for the 1-3 most recent calls relevant to this print. Note where insiders confirm or contradict the quarter's story (demand, pricing, competition, margins). Present as a short **Expert Call Check** block (2-3 bullets) after Guidance & Outlook, each labelled as expert opinion and cited: `[Expert call: {interviewed_affiliation}, {call_date}]({url})`. Expert concerns the print doesn't address can also feed Risk Flags.
-
-## 5b. Stock Price Context
-Get the current stock price using `get_stock_prices` (see `../data-access.md` Section 1.7) — pass `company_id` and `dates` for the 3 most recent calendar days. Also pull prices around the earnings date (1 day before to 3 days after the `latest_calendar_quarter` end + ~30-45 days) to compute the post-earnings reaction. Include the next-day move percentage in the Executive Flash section.
-
-## 6. Executive Flash
-
-Write 3-5 bullet-point verdicts. Each bullet MUST compare the latest quarter's results against prior periods from Step 2 and/or guidance from Step 4. Format:
-
-**[BEAT/MISS/INLINE/MIXED] | Key number (YoY change) | One-sentence context**
-
-Examples:
-- **BEAT | Revenue $95.4bn (+6.1% YoY) | Acceleration from +4.8% last quarter driven by iPhone 16 cycle**
-- **MISS | EPS $1.46 vs $1.52 prior year | Higher opex from AI investments weighed on margins**
-- **GUIDANCE UP | FY2026 revenue guided $400-405bn | Management raised full-year outlook on cloud strength**
-
-Use Daloopa citation links for all figures sourced from MCP. Use "(per filing)" for figures only found in the document.
-
-Also include a one-line **Management Tone** assessment (confident/cautious/defensive/evasive/optimistic) if an earnings document was available. Support with specific language from the document.
-
-## 7. Key Numbers Table
-
-Present the latest quarter's results with comparison context:
-
-| Metric | Latest Quarter | Prior Quarter | YoY Change | vs Guidance |
-|--------|---------------|---------------|------------|-------------|
-
-Include: revenue, EPS, margins, segment breakdowns, KPIs — all sourced from MCP with Daloopa citation links. Add a "vs Guidance" column if guidance data was available from Step 4 (show beat/miss amount).
-
-Group by category: P&L, Segments, KPIs, Cash Flow.
-
-For figures only available from the document (not in MCP), include them in a separate "Per Filing" sub-section below the table and note they are not cross-referenced.
-
-## 8. Guidance & Outlook
-
-Extract forward-looking statements from the earnings document (if available):
-- Explicit numerical guidance (revenue, EPS, margin ranges)
-- Changes from prior guidance (raised, lowered, narrowed, withdrawn)
-- Qualitative outlook language
-- Capex/investment plans
-
-If guidance data was pulled from Daloopa in Step 4, compare new guidance against prior guidance with a table:
-
-| Metric | New Guidance | Prior Guidance | Change |
-|--------|-------------|---------------|--------|
-
-If no document was found, summarize any guidance series data from Step 4 and note that no new guidance language is available.
-
-## 9. Risk Flags
-
-Call out concerning signals — this section should be sharp and skeptical:
-- Guidance cuts or narrowing
-- Missing disclosures or metrics that were previously reported
-- Growing gap between GAAP and non-GAAP
-- Cash flow divergence from earnings
-- One-time items that flatter the headline numbers
-- Management hedging or qualifying language (from document)
-
-If no material risk flags, say so clearly: "No material risk flags identified."
-
-## 10. Quick Read-Throughs
-
-Write 2-3 bullets on what this filing implies for adjacent companies:
-- **Suppliers**: Positive or negative signal for key input providers
-- **Customers**: Demand signal for downstream buyers
-- **Competitors**: Share shift, pricing, or market growth implications
-
-Format: `**[COMPANY/SECTOR]**: [implication] (based on [specific data point])`
-
-## 11. Save Report
-
-Save the HTML report to: `reports/{TICKER}_earnings_flash_{PERIOD}.html` (where PERIOD is the latest calendar quarter analyzed).
-
-Use the design-system HTML template from `../design-system.md`. Include all CSS inlined.
-
-Add a **FLASH** banner at the top of the report. Insert this right after the opening `<body>` tag, before the `<h1>`:
-
-```html
-<div style="background: #C0392B; color: white; text-align: center; padding: 8px 16px; font-size: 14px; font-weight: bold; letter-spacing: 2px; margin-bottom: 16px;">
-    EARNINGS FLASH — FIRST READ
-</div>
-```
-
-The `<h1>` should be: `{TICKER} Earnings Flash — {PERIOD}`
-
-Add a disclaimer after the flash banner:
-```html
-<p style="font-size: 10px; color: #6C757D; font-style: italic; margin-bottom: 16px;">
-    This is a rapid first-read summary. For full analysis with 8-quarter trends, cost structure,
-    and competitive read-throughs, run /earnings-review {TICKER}.
-</p>
-```
-
-Replace `{FIRM_NAME}` in the footer — see `../data-access.md` Section 4.5.
-
-All financial figures from Daloopa must use citation format: `<a href="https://daloopa.com/src/{fundamental_id}">$X.XX million</a>`
-
-Tell the user where the HTML report was saved and highlight the 2-3 most notable findings.
-
+Tell the user where the report was saved, which quarter it covers and whether the figures are from structured data or per filing, and give the call in one sentence.

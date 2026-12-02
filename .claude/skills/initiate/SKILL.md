@@ -1,107 +1,47 @@
 ---
 name: initiate
-description: Initiate coverage — generate both research note (.docx) and Excel model (.xlsx)
+description: Initiate coverage — generate both research note (.html) and Excel model (.xlsx)
 argument-hint: TICKER
 ---
 
 Initiate coverage on the company specified by the user: $ARGUMENTS
 
-**Before starting, read `../data-access.md` for data access methods and `../design-system.md` for formatting conventions.** Follow the data access detection logic and design system throughout this skill.
+**Before starting, read `../research-note/SKILL.md` and `../build-model/SKILL.md` in full, and the shared references they list.** This skill adds no methodology of its own. It runs those two skills on one shared data pull and checks that their outputs agree.
 
-This is the capstone skill that produces both a research note and an Excel model from a single comprehensive data gathering pass.
+## What this skill does
 
-## Strategy
-Rather than running `/research-note` and `/build-model` independently (which would duplicate data gathering), this skill gathers a superset of data once, then renders both outputs.
+1. Runs `/research-note` Phases A-K, producing `reports/{TICKER}_research_note.html` and `reports/.tmp/{TICKER}_context.json`.
+2. Runs `/build-model` Phases 3-7 on the same data, producing `reports/{TICKER}_model.xlsx`, `reports/.tmp/{TICKER}_model_context.json` and `reports/.tmp/{TICKER}_model_sources.json`.
 
-## Phase 1 — Company Setup
-Look up the company by ticker using `discover_companies`. Capture:
-- `company_id`
-- `latest_calendar_quarter` — anchor for all period calculations (see `../data-access.md` Section 1.5)
-- `latest_fiscal_quarter`
-- Firm name for report attribution (default: "Daloopa") — see `../data-access.md` Section 4.5
+Everything about how to pull, compute, value, write and check is defined in those two files. Where they differ from each other, the differences below apply.
 
-Get market data (see ../data-access.md Section 2):
-- Current price, market cap, shares outstanding, beta
-- Trading multiples (P/E, EV/EBITDA, P/S, P/B)
-- Risk-free rate (for DCF)
+## What differs from running the two skills separately
 
-## Phase 2 — Comprehensive Data Gathering
-Follow the `/build-model` skill's Phase 2 data pull (the most comprehensive). Calculate 8-16 quarters backward from `latest_calendar_quarter`. Pull:
-- Full Income Statement (Revenue through EPS, including D&A for EBITDA calc)
-- Full Balance Sheet (Cash through Equity)
-- Full Cash Flow Statement (OCF, CapEx, FCF, Dividends, Buybacks)
-- Segment revenue and operating income breakdowns
-- Geographic revenue breakdown
-- All company-specific operating KPIs
-- All guidance series and corresponding actuals
-- Share count, buyback amounts
+**One pull.** Do `/research-note` Phase A (setup, sector gate, reuse) and Phases B-C once, with the superset of what both skills need: the note's list plus the full statement lines `/build-model` Phase 2 names. Pull 12 quarters for both. Run the year-to-date cash-flow check once, before either output uses a cash-flow figure.
 
-## Phase 3 — Peer Analysis
-Identify 5-8 comparable companies.
-Get peer trading multiples (see ../data-access.md Section 2).
-If consensus forward estimates are available (../data-access.md Section 3), include NTM estimates.
-Pull peer fundamentals from Daloopa where available (revenue growth, margins).
+**Two shapes from one dataset.** The note's context stores reported values as `{"value", "id"}`. The model context needs plain numbers under the exact row labels in `/build-model` Phase 2, with the `id`s written to the model source list. Generate both from the same saved pull with one script, so the two outputs cannot drift.
 
-## Phase 4 — Projections
-If a projection engine is available (see ../data-access.md Section 5), use it. Otherwise project manually.
-Write historical data to `reports/.tmp/{TICKER}_initiate_input.json` for reuse.
+**One projection, one DCF, one peer set.** Project 20 quarters once (`/build-model` Phase 4, using the engine only as `/research-note` Phase G allows) and compute one DCF and one comps table per `../valuation-conventions.md`. The note and the workbook print the same figures.
 
-## Phase 5 — DCF Valuation
-- Calculate WACC (CAPM)
-- Project 5-year FCFs
-- Terminal value
-- Implied share price
-- Sensitivity table (WACC × terminal growth)
+**If the sector gate excludes the company** (banks, insurers and similar), write the note with the methods the gate allows and do not build the workbook: `infra/excel_builder.py` cannot represent financials. Tell the user.
 
-## Phase 6 — Qualitative Research
-Search SEC filings comprehensively:
-- Risk factors, growth drivers, competitive dynamics
-- Management outlook and guidance language
-- Capital allocation strategy
-- Company-specific strategic topics
-Extract business description, risks (ranked), investment thesis, catalysts.
+## Agreement checks
 
-**Expert calls (optional):** Call `get_expert_call_transcripts(company_id)` (see `../data-access.md` Section 1.8). If the tool is unavailable or returns a message instead of calls, skip it. Otherwise, triage by `summary` and use insider views on demand, pricing, competition and margins to test the thesis and risks; label each as expert opinion and cite: `[Expert call: {interviewed_affiliation}, {call_date}]({url})`.
+After both contexts are built and before either output is written, assert in the script:
+- trailing-four-quarter revenue, operating income, diluted EPS and levered FCF are identical in both contexts;
+- price, price date, diluted shares, each bridge item, EV and market cap are identical;
+- WACC, terminal growth, the five annual unlevered FCFs, implied share price and the sensitivity grid are identical (the workbook's grid takes percent units and rows by WACC);
+- the peer set and each peer multiple are identical;
+- `data_through` and `periods` match.
 
-## Phase 7 — What You Need to Believe
-Build falsifiable bull/bear beliefs (follows /research-note methodology):
-- 4-6 numbered bull beliefs with evidence and Daloopa citations — each testable in 6 months
-- 4-6 numbered bear beliefs with evidence and Daloopa citations — each testable in 6 months
-- Valuation math for each side: forward multiple × earnings estimate = price target
-- Risk/reward asymmetry assessment (bull upside % vs bear downside %)
-
-## Phase 8 — Synthesis & Charts
-Write the executive summary, variant perception, and key findings.
-
-If chart generation is available (see ../data-access.md Section 5), generate charts:
-1. Revenue time-series
-2. Margin time-series
-3. Segment pie
-4. Scenario bar (bull/base/bear)
-5. DCF sensitivity heatmap
-
-Skip any charts that fail; note which were generated.
-
-## Phase 9 — Render Both Outputs
-
-**Research Note (.docx):**
-1. Build the research note context with all gathered data, charts, narrative sections
-2. Write to `reports/.tmp/{TICKER}_context.json`
-3. Run: `python infra/docx_renderer.py --template templates/research_note.docx --context reports/.tmp/{TICKER}_context.json --output reports/{TICKER}_research_note.docx`
-
-**Excel Model (.xlsx):**
-1. Build the model context with all financial data, projections, DCF, comps
-2. Write to `reports/.tmp/{TICKER}_model_context.json`
-3. Run: `python infra/excel_builder.py --context reports/.tmp/{TICKER}_model_context.json --output reports/{TICKER}_model.xlsx`
+Then run the note's checks (`/research-note` Phase K) and the model's (`/build-model` Phase 6). Fix any failure before writing.
 
 ## Output
-Tell the user:
-- Research note saved to: `reports/{TICKER}_research_note.docx`
-- Excel model saved to: `reports/{TICKER}_model.xlsx`
-- Context files saved to: `reports/.tmp/` (for future updates)
-- 3-4 sentence executive summary
-- Key valuation range (DCF implied price + comps range)
-- Top 3 findings
-- Remind user that yellow cells in the Excel model's Projections tab are editable inputs
 
-All financial figures must use Daloopa citation format: [$X.XX million](https://daloopa.com/src/{fundamental_id})
+Tell the user:
+- Where the note, the workbook, the two contexts and the source list were saved
+- The call, then a three or four sentence summary
+- The valuation range (DCF implied price and peer-implied range) with any default assumptions
+- What the workbook is and is not, as `/build-model` requires, and which projected balance-sheet path was used
+- Check results and open items
+- **Next steps** (`../data-access.md` Section 7): `/knowledge-base {TICKER}` to keep the research as a memory library, `/thesis-tracker {TICKER}` to turn the beliefs into scored pillars, and `/update {TICKER}` after the next earnings report

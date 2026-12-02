@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+:root {
+    --navy: #1B2A4A;
+    --steel-blue: #4A6FA5;
+    --gold: #C5A55A;
+    --green: #27AE60;
+    --red: #C0392B;
+    --light-gray: #F8F9FA;
+    --mid-gray: #E9ECEF;
+    --dark-gray: #6C757D;
+    --near-black: #343A40;
+
+    /* Type scale: the ONLY font sizes a report may use */
+    --fs-h1: 1.857rem;   /* 26px on screen */
+    --fs-h2: 1.429rem;   /* 20px */
+    --fs-h3: 1.143rem;   /* 16px */
+    --fs-call: 1.214rem; /* 17px, bottom-line call */
+    --fs-body: 1rem;     /* 14px */
+    --fs-table: 0.929rem;/* 13px */
+    --fs-small: 0.857rem;/* 12px: captions, source notes, table headers, footer */
+}
+
+html {
+    font-size: 14px;
+}
+
+@media print {
+    html { font-size: 10.5px; }
+}
+
+@page {
+    size: auto;              /* prints on Letter or A4 */
+    margin: 18mm 15mm 18mm 15mm;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    font-size: var(--fs-body);
+    line-height: 1.6;
+    color: var(--near-black);
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 24px 40px;
+}
+
+h1 {
+    font-size: var(--fs-h1);
+    font-weight: bold;
+    color: var(--navy);
+    border-bottom: 3px solid var(--navy);
+    padding-bottom: 8px;
+    margin-top: 0;
+    margin-bottom: 16px;
+}
+
+h2 {
+    font-size: var(--fs-h2);
+    font-weight: bold;
+    color: var(--navy);
+    border-bottom: 1px solid var(--mid-gray);
+    padding-bottom: 4px;
+    margin-top: 24px;
+    margin-bottom: 12px;
+}
+
+h3 {
+    font-size: var(--fs-h3);
+    font-weight: bold;
+    color: var(--steel-blue);
+    margin-top: 16px;
+    margin-bottom: 8px;
+}
+
+p {
+    margin-bottom: 8px;
+}
+
+a {
+    color: var(--steel-blue);
+    text-decoration: none;
+}
+
+strong {
+    font-weight: 600;
+}
+
+em {
+    font-style: italic;
+    color: var(--dark-gray);
+}
+
+blockquote {
+    border-left: 4px solid var(--steel-blue);
+    background: var(--light-gray);
+    padding: 12px 16px;
+    margin: 12px 0;
+    font-size: var(--fs-body);
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: var(--fs-table);
+    font-variant-numeric: tabular-nums;
+}
+
+thead {
+    background: var(--navy);
+    color: white;
+}
+
+th {
+    padding: 8px 10px;
+    text-align: left;
+    font-weight: 600;
+    font-size: var(--fs-small);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--mid-gray);
+}
+
+/* Numeric tables (the default): 2nd column onward is right-aligned and never wraps */
+td:not(:first-child), th:not(:first-child) {
+    text-align: right;
+    white-space: nowrap;
+}
+
+td:first-child, th:first-child {
+    min-width: 180px;
+}
+
+/* Prose tables (risks, debates, read-across reasoning): add class="text" to the <table> */
+table.text td, table.text th {
+    text-align: left;
+    white-space: normal;
+    vertical-align: top;
+}
+
+table.text td:first-child, table.text th:first-child {
+    min-width: 0;
+}
+
+/* Wide tables (9 or more columns): add class="wide" to the <table> to tighten spacing so it fits the page */
+table.wide th, table.wide td {
+    padding-left: 5px;
+    padding-right: 5px;
+}
+
+table.wide td:first-child, table.wide th:first-child {
+    min-width: 130px;
+}
+
+/* Footnote markers inside cells */
+td sup, th sup {
+    font-size: 0.75em;
+    white-space: nowrap;
+}
+
+tr:nth-child(even) {
+    background: var(--light-gray);
+}
+
+tr:hover {
+    background: #EDF2F7;
+}
+
+code {
+    background: var(--light-gray);
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-size: var(--fs-small);
+}
+
+pre {
+    background: var(--light-gray);
+    padding: 12px;
+    border-radius: 4px;
+    overflow-x: auto;
+    font-size: var(--fs-small);
+}
+
+ul, ol {
+    padding-left: 20px;
+    margin-bottom: 8px;
+}
+
+li {
+    margin-bottom: 4px;
+}
+
+hr {
+    border: none;
+    border-top: 1px solid var(--mid-gray);
+    margin: 20px 0;
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+    margin: 12px 0;
+}
+
+/* Bottom line block */
+.bottom-line {
+    border: 1px solid var(--mid-gray);
+    border-left: 5px solid var(--gold);
+    background: var(--light-gray);
+    padding: 14px 18px;
+    margin: 12px 0 20px 0;
+}
+
+.bottom-line .call {
+    font-size: var(--fs-call);
+    font-weight: 600;
+    color: var(--navy);
+    margin-bottom: 8px;
+}
+
+.bottom-line ul {
+    margin-bottom: 8px;
+}
+
+.bottom-line .flip {
+    font-size: var(--fs-small);
+    color: var(--dark-gray);
+}
+
+/* Charts */
+figure.chart {
+    margin: 16px 0;
+    page-break-inside: avoid;
+}
+
+figure.chart svg {
+    width: 100%;
+    max-width: 720px;   /* native viewBox width: text inside the SVG renders at its true size */
+    height: auto;
+    display: block;
+    margin: 0 auto;
+}
+
+figure.chart svg text {
+    font-family: inherit;
+}
+
+/* Hero graphics drawn on a 960-unit viewBox (for example the /bom exploded view) */
+figure.chart.wide svg {
+    max-width: 960px;
+}
+
+figure.chart figcaption {
+    font-size: var(--fs-small);
+    font-style: italic;
+    color: var(--dark-gray);
+    margin-top: 4px;
+}
+
+.pos { color: var(--green); }
+.neg { color: var(--red); }
+
+/* Next steps */
+.next-steps {
+    border-top: 1px solid var(--mid-gray);
+    margin-top: 24px;
+    padding-top: 8px;
+    font-size: var(--fs-body);
+}
+
+/* Small print: source lines under tables, meta line under the title, footnotes */
+.source, .meta, .footnote {
+    font-size: var(--fs-small);
+    color: var(--dark-gray);
+}
+
+.source, .footnote {
+    font-style: italic;
+    margin: 4px 0 12px 0;
+}
+
+.meta {
+    margin-bottom: 12px;
+}
+
+/* Tables wider than the page scroll inside their own box instead of shrinking the text */
+.table-wrap {
+    overflow-x: auto;
+}
+
+/* Footer */
+.footer {
+    text-align: center;
+    font-size: var(--fs-small);
+    color: var(--dark-gray);
+    font-style: italic;
+    margin-top: 24px;
+    padding-top: 8px;
+    border-top: 1px solid var(--mid-gray);
+}
+    </style>
+</head>
+<body>
+
+<!--
+  HTML REPORT TEMPLATE. Copy the <style> block above verbatim into every report; fill this body.
+  Do not add font-size rules or inline font sizes. See design-system.md for the rules.
+
+  Order of the body:
+    1. <h1>            {Company Name} ({TICKER}) — {Report Type}
+    2. <p class="meta"> date | price and its date | "Prepared by {FIRM_NAME}" ONLY if the user gave a firm name
+    3. <div class="bottom-line">  the call, three cited supports, what would change the view
+    4. sections        <h2>, tables + <p class="source">, <figure class="chart">, <blockquote> commentary
+    5. <div class="next-steps">   2-3 follow-on skills, one line each
+    6. <div class="footer">       always ends with "Data sourced from Daloopa"
+-->
+
+<h1>{Company Name} ({TICKER}) — {Report Type}</h1>
+<p class="meta">{Date} | Price: {price} (close, {price date})</p>
+
+<div class="bottom-line">
+  <div class="call">{One sentence: the conclusion a PM would act on.}</div>
+  <ul>
+    <li>{Supporting number 1, cited}</li>
+    <li>{Supporting number 2, cited}</li>
+    <li>{Supporting number 3, cited}</li>
+  </ul>
+  <div class="flip"><strong>What would change this view:</strong> {one or two observable datapoints}</div>
+</div>
+
+<h2>{Section}</h2>
+
+<!-- Numeric table (default). Add class="wide" at 9+ columns; class="text" for prose cells. -->
+<table>
+  <thead><tr><th>Metric</th><th>{Period}</th><th>{Period}</th></tr></thead>
+  <tbody>
+    <tr><td>Revenue</td><td><a href="{citation URL from the tool}">$95.4bn</a></td><td><a href="{citation URL}">$102.5bn</a></td></tr>
+    <tr><td><em>YoY (calc.)</em></td><td><em>+6.1%</em></td><td><em>+7.4%</em></td></tr>
+  </tbody>
+</table>
+<p class="source">Source: Daloopa (company filings)</p>
+
+<!-- Chart: inline SVG on a 720-unit viewBox; text sizes 12 and 14 only. Use class="chart wide" for a 960-unit hero graphic. -->
+<figure class="chart">
+  <svg viewBox="0 0 720 300" width="100%" role="img"><title>{One-sentence description}</title></svg>
+  <figcaption>Source: Daloopa (company filings)</figcaption>
+</figure>
+
+<blockquote>{1-3 sentences: what this shows and why it matters to the call.}</blockquote>
+
+<div class="next-steps">
+  <h2>Next steps</h2>
+  <ul><li>{/skill TICKER — why it follows from this report}</li></ul>
+</div>
+
+<!-- With a firm name: "Prepared by {FIRM_NAME} | Data sourced from Daloopa". Without one: only the text below. -->
+<div class="footer">Data sourced from Daloopa</div>
+</body>
+</html>

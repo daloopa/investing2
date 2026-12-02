@@ -96,7 +96,7 @@ Check every remaining typed number in a reported (actual) column of the range ag
 ## Task C — Restatement Reconciliation
 
 When the company restated (resegmentation, asset sale, new segment structure), prior periods must be recast:
-- Identify what changed with `search_documents(keywords=["restated", "recast", "segment"], company_ids=[company_id], calendar_periods=[recent 2-4 quarters])`, and pull the restated series with `discover_company_series` + `get_company_fundamentals`.
+- Identify what changed with `search_documents` over the recent 2-4 quarters (`calendar_quarters`), one call per term — "restated", "recast", "segment" — since keywords in a single call are ANDed, and pull the restated series with `discover_company_series` + `get_company_fundamentals`.
 - **Recast the affected historical periods** to the new structure. Where the company only restated forward, hold the old basis for older periods and label the break.
 - **Reconcile** sum-of-quarters to the fiscal-year total, and the new segment sum to total revenue; flag any residual rather than forcing it.
 - Where the company didn't disclose a restated figure, leave it blank and say so — never fabricate the recast number.
@@ -128,7 +128,7 @@ Always, in fix mode or not:
 
 Reply in the terminal with:
 1. The **announce line** from Step 0.
-2. **Findings**, grouped by kind (formula integrity, pasted formulas, values vs Daloopa, formatting, signs, drift, units) — each with location (cell/range), what's wrong, and the fix. Group, don't list cell-by-cell when a whole row shares the issue. Daloopa figures carry citations: [$X.XX million](https://daloopa.com/src/{fundamental_id}).
+2. **Findings**, grouped by kind (formula integrity, pasted formulas, values vs Daloopa, formatting, signs, drift, units) — each with location (cell/range), what's wrong, and the fix. Group, don't list cell-by-cell when a whole row shares the issue. Daloopa figures carry citations: [$X.XX million](https://daloopa.com/src/{id}).
 3. **Changes made** (fix mode): what changed, and the output path. Report-only: the suggested changes.
 4. **Checks:** which ran, passed, failed; the expected value of each affected check (and the recalculated value when available). A check that couldn't be built is listed as such.
 5. **Left alone:** anything found but not changed — outside the range, a formula the author may have meant, a row with no resolved series — with why.

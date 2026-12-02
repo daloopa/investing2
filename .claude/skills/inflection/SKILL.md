@@ -1,134 +1,97 @@
 ---
 name: inflection
-description: Auto-detect biggest acceleration/deceleration inflections across all metrics
+description: Detect the most significant accelerations and decelerations across a company's P&L, segment and KPI series
 argument-hint: TICKER
 ---
 
 Detect the biggest financial and operating inflections for the company specified by the user: $ARGUMENTS
 
-**Before starting, read `../data-access.md` for data access methods and `../design-system.md` for formatting conventions.** Follow the data access detection logic and design system throughout this skill.
+**Before starting, read `../data-access.md` (data access and citations), `../design-system.md` and `../report-template.html` (report format), `../earnings-methods.md` (Section 11 trend statistics, Section 2 earnings dates, Section 3 price reaction), `../metrics-definitions.md` (pull windows, year-to-date cash flows) and `../kpi-taxonomy.md` (which KPIs to look for).**
 
-Follow these steps:
+An inflection is a change in a series' rate of change that is large relative to that series' own history. This skill finds the few that matter, says whether each is good or bad for the business, and checks whether the stock has moved since the market first saw it. It is the single-company version of `/screen`. A short list is the goal: "nothing notable this quarter" is a valid result.
 
-## 1. Company Lookup
-Look up the company by ticker using `discover_companies`. Capture:
-- `company_id`
-- `latest_calendar_quarter` — anchor for all period calculations below (see `../data-access.md` Section 1.5)
-- `latest_fiscal_quarter`
-- Firm name for report attribution (default: "Daloopa") — see `../data-access.md` Section 4.5
+## 1. Company Setup
+Run the standard company setup (`../data-access.md` Section 1.2). In addition:
+- If `knowledge/{TICKER}/kpis.md` exists, load its series map. It lists series this skill should not miss and flags KPIs that were redefined: a definition change can look like an inflection and is not one.
+- If `knowledge/{TICKER}/thesis.md` exists with `status: active`, note which series its pillars are tested on. An inflection in one of those ranks above an equally scored inflection elsewhere. Ignore a thesis with `status: draft`.
 
-## 2. Broad Series Discovery
-Cast a wide net to discover ALL available series for this company. Search with multiple keyword sets to maximize coverage:
-- Financial: "revenue", "income", "profit", "margin", "eps", "cash flow"
-- Operating: "subscriber", "user", "customer", "unit", "arpu", "retention"
-- Segment: "segment", "product", "service", "geographic"
-- Balance sheet: "debt", "asset", "equity", "cash"
-- Other: "backlog", "bookings", "pipeline", "store", "employee"
+## 2. Build the Eligible Series Set
+Eligibility follows `../earnings-methods.md` Section 11: P&L lines, segment and geographic lines, and operating KPIs only. Balance-sheet lines, guidance series and duplicate GAAP / non-GAAP versions of one metric are excluded (keep the version management leads with).
 
-Collect all unique series IDs. The goal is comprehensiveness — capture every metric Daloopa tracks for this company.
+Discover the set:
+- P&L: revenue, gross profit, operating income, net income, diluted EPS, and the main expense lines (cost of revenue, R&D, SG&A).
+- Segments and geographies: every reported revenue and profit line.
+- Operating KPIs: the rows of `../kpi-taxonomy.md` that match each segment's business model, plus the company's own product and metric names. Run this discovery without a period filter (`../data-access.md` Section 8.2), then check coverage in the window.
 
-## 3. Pull 8 Quarters of Data
-Calculate 8 quarters backward from `latest_calendar_quarter`. Pull all discovered series for those periods. This gives enough history to compute both QoQ and YoY rates plus their second derivatives.
+Do not pull every series Daloopa has. List the eligible set, and for each series record:
+- **Type**: growth series (a level: revenue, units, users) or ratio series (a margin, rate or percentage).
+- **Polarity**: higher is good, or higher is bad (costs, churn, inventory days, share count).
+- **Role**: operating driver (KPI) or financial result, per `../kpi-taxonomy.md`.
 
-## 4. Compute Growth Rates and Inflections
-For each series with sufficient data (at least 5 quarters):
+## 3. Pull the Data
+- **Display window:** 8 quarters. **Pull window:** 12 quarters back from `latest_calendar_quarter` (`../metrics-definitions.md` Section 1), which gives 8 year-over-year growth rates and 7 changes in growth.
+- If any cash-flow-statement item is in the set, run the year-to-date check in `../metrics-definitions.md` Section 2 first.
+- Process the saved result with a script and carry each value's `id` through (`../data-access.md` Section 8.1).
+- **Release dates:** list the results releases for the 12 quarters with `discover_company_documents` and record each filing date (`../earnings-methods.md` Section 2). Step 6 needs them.
+- **Prices:** one `get_stock_prices` range covering five trading days before the earliest release date needed through today (`../data-access.md` Section 1.7).
 
-**YoY Growth Rate** for each quarter:
-- growth_t = (value_t - value_{t-4}) / |value_{t-4}|
+## 4. Score the Changes
+Apply `../earnings-methods.md` Section 11 exactly. In summary, with that section governing:
+- **Growth series:** year-over-year growth per quarter; the change is the latest growth rate minus the prior quarter's, in percentage points.
+- **Ratio series:** the change is the year-over-year change in the ratio, in bps.
+- **Exclusions:** drop a series from ranking where the base period is zero or changes sign, or where the series is too small to matter (under 1% of revenue for money series; for unit series state the judgment). List what was dropped and why.
+- **Score:** latest change ÷ standard deviation of that series' own prior changes in the window. A series with fewer than five prior changes cannot be scored: list it as "insufficient history".
+- **Direction:** "improving" or "deteriorating" follows the polarity tag, not the sign of the change.
+- **Sustained or single-quarter:** sustained means the same direction in at least two consecutive quarters.
 
-**YoY Acceleration (second derivative):**
-- accel_t = growth_t - growth_{t-1}
-- Positive = accelerating, Negative = decelerating
+Sequential (quarter-over-quarter) growth is not used for ranking: seasonality makes it unreliable. Mention it in a deep dive only when the business is not seasonal and it adds something.
 
-**QoQ Sequential Growth** (for non-seasonal metrics):
-- seq_growth_t = (value_t - value_{t-1}) / |value_{t-1}|
+## 5. Rank
+Two rankings, never merged: growth series (percentage points) and ratio series (bps). In each, list the notable changes (score above the Section 11 default threshold), split into improving and deteriorating. **At most five improving and five deteriorating across both rankings combined.** If fewer are notable, show fewer. If none are, say "none notable" and show the three highest scores for reference, labelled as below the threshold.
 
-**QoQ Acceleration:**
-- seq_accel_t = seq_growth_t - seq_growth_{t-1}
+Break ties in this order: a series a thesis pillar depends on; an operating driver over a financial result (drivers that inflect ahead of the financials are the most valuable finds); a sustained move over a single-quarter one.
 
-Skip series where values are too small (< 1% of revenue) or where data is sparse. For margin/ratio series (values between 0-1 or percentages), compute change in basis points rather than % change.
+For each ranked series record: latest value (cited), current and prior rate, the raw change, the score, type, polarity, role, and sustained or single-quarter.
 
-## 5. Rank Inflections
-Rank all series by the magnitude of their most recent acceleration/deceleration:
+## 6. Has the Stock Moved?
+For each ranked inflection, find the quarter in which the change first appeared, take that quarter's release date `D` from Step 3, and compute the stock's move from `close(D−1)` to the latest close (`../earnings-methods.md` Sections 3 and 11). Label it "(calc.)". Do not compare quarter-end closes with that quarter's fundamentals: the market learned the numbers weeks later.
 
-**Top 10 Accelerating** — series with the largest positive acceleration in the most recent quarter. These are metrics that are improving faster than before.
+Also show the two-day reaction to the latest release, by the Section 3 convention. Prices are adjusted; returns are unaffected.
 
-**Top 10 Decelerating** — series with the largest negative acceleration (or deceleration). These are metrics where momentum is fading.
+## 7. Explain the Top Inflections
+For up to five ranked inflections (the highest scores, at least one deteriorating if any ranked):
+- Read the latest earnings call transcript in full, once, by the method in `../earnings-methods.md` Section 7, and take from it what management said about each of these series. Use the capped fallback searches there only for a specific phrase the transcript does not cover.
+- State what is driving the change, and whether it agrees with or contradicts management's guidance and commentary.
+- Check for the causes that make a change look like an inflection when it is not: an acquisition or divestiture, a 53-week period, currency, an easy or hard comparison in the year-ago quarter, a one-time item, a redefined KPI. If one applies, say so and say what the change is without it.
+- Judge durability. For an improvement: will it persist when the comparison normalizes, and is it organic or from pull-forward and price? For a deterioration: structural or temporary, and is the company investing through it or cutting to protect margins?
 
-For each inflection, note:
-- Series name
-- Most recent value (with Daloopa citation)
-- Current YoY growth rate
-- Prior-quarter YoY growth rate
-- Acceleration (the delta)
-- Whether this is a new trend (1Q) or sustained (2-3Q in same direction)
+This skill does not use expert calls (`../earnings-methods.md` Section 8).
 
-## 6. Contextualize Key Inflections
-For the top 5 most significant inflections (by magnitude and importance to the business):
-- Search SEC filings for context on what's driving the change
-- Try keywords related to the specific metric (e.g., if "Services Revenue" is accelerating, search for "services", "subscription", "recurring")
-- Extract management commentary explaining the inflection
-- Note whether the inflection aligns with or contradicts management guidance
-- **Expert calls (optional):** Call `get_expert_call_transcripts(company_id)` once (see `../data-access.md` Section 1.8). If the tool is unavailable or returns a message instead of calls, skip it. Otherwise, check whether insiders explain the inflection or see it continuing or reversing. Label each view as expert opinion and cite: `[Expert call: {interviewed_affiliation}, {call_date}]({url})`
+## 8. Synthesize
+- Is the business accelerating or decelerating where it matters most?
+- Divergences: revenue improving while margins deteriorate, a driver turning before the financial line it feeds, one segment masking another.
+- Price: where fundamentals inflected and the stock has not moved since the release that showed it (or moved the other way), say so. Where the stock has moved with the change, say the market has seen it.
 
-## 7. Synthesize
-Identify the narrative:
-- Is the company broadly accelerating or decelerating?
-- Are there divergent trends (e.g., revenue accelerating but margins decelerating)?
-- Which inflections matter most for the investment case?
-- Are operating KPIs leading or lagging the financial inflections?
+## 9. Save Report
+Save to `reports/{TICKER}_inflection_{YYYYQn}.html`, where `{YYYYQn}` is `latest_calendar_quarter`, with the quarter tag in the `<head>` (`../earnings-methods.md` Section 10). Write the HTML from `../report-template.html` per `../design-system.md`. Use fiscal period labels.
 
-**Critically assess sustainability:**
-- For positive inflections: Is this a durable trend change or a one-time comp effect? Will it persist next quarter when the base normalizes? Is it driven by organic strength or by pull-forward, price increases, or easy comps?
-- For negative inflections: Is this the beginning of a structural deterioration or a temporary blip? Is the company investing through it (good) or cutting to protect margins (potentially bad long-term)?
-- Flag any inflections where the magnitude seems too good/bad to be sustainable.
+Report outline:
+1. **Title and meta line**: "{Company} ({TICKER}) — Inflection Analysis", date, price and its date.
+2. **Bottom-line block**: the call is one sentence a PM would act on (is the business accelerating or decelerating where it matters, and has the stock reflected it); the three bullets are the inflections it rests on, each with its cited value, change and score; the flip line names the reading next quarter that would show the change was a comparison effect.
+3. **Ranked inflections**: two tables, growth series and ratio series. Columns: metric, direction (improving / deteriorating), latest value, current rate, prior rate, change (pts or bps), score, sustained or single-quarter, driver or result. If nothing is notable, say so here.
+4. **Deep dives**: one sub-section per explained inflection, each with its chart and the Step 7 explanation.
+5. **Trend grid**: one row per ranked series and each deep-dive series, columns the 8 displayed quarters, cells showing year-over-year growth (or the ratio level for ratio series), shaded green where the change from the prior quarter is favorable by polarity and crimson where unfavorable. Shaded table cells, not SVG.
+6. **Fundamentals vs. price**: per ranked inflection, the release date that first showed it, the close before that release, the latest close, and the move since. One commentary block.
+7. **Not ranked**: series excluded in Step 4 and series with insufficient history, with the reason.
+8. **Next steps**, then the footer.
 
-## 8. Save Report
-Save to `reports/{TICKER}_inflection.html` using the HTML report template from `../design-system.md`. Write the full analysis as styled HTML with the design system CSS inlined. This is the final deliverable — no intermediate markdown step needed.
+**Charts.** One trend chart per deep dive, at most five, each an inline SVG in `<figure class="chart">` on `viewBox="0 0 720 200"`, built by script under the rules in `../design-system.md` (Charts in HTML Reports):
+- Growth series: bars for the level in each of the 8 displayed quarters, the latest bar in gold, and a line for year-over-year growth on a labelled second axis.
+- Ratio series: a line for the level, with the year-over-year change in bps labelled at each point.
+- Every plotted value appears in the trend grid or a ranking table.
 
-Structure the report with these sections:
+**Next steps.** Choose 2-3 from `../data-access.md` Section 7 by what was found: `/screen` to run the same test across peers; `/reverse-dcf` when the question is whether the price already reflects the change; `/earnings-review` or `/unit-economics` to explain a driver; `/forensic` or `/working-capital` when an improvement looks too good to be organic; `/thesis-tracker` when the inflecting series is a thesis pillar.
 
-```
-<h1>{Company Name} ({TICKER}) — Inflection Analysis</h1>
-<p>Generated: {date}</p>
+Run the Final Checks in `../design-system.md` before saving.
 
-<h2>Summary</h2>
-{2-3 sentence overview: Is the company accelerating, decelerating, or mixed? What are the most important inflections?}
-
-<h2>Top Accelerating Metrics</h2>
-<table>
-| Rank | Metric | Latest Value | YoY Growth | Prior YoY Growth | Acceleration | Trend |
-{table with Daloopa citations}
-</table>
-
-<h2>Top Decelerating Metrics</h2>
-<table>
-| Rank | Metric | Latest Value | YoY Growth | Prior YoY Growth | Deceleration | Trend |
-{table with Daloopa citations}
-</table>
-
-<h2>Key Inflection Deep Dives</h2>
-
-<h3>1. {Metric Name} — {Accelerating/Decelerating}</h3>
-{Context from filings, management commentary, what's driving it}
-
-<h3>2. {Metric Name} — {Accelerating/Decelerating}</h3>
-{...}
-
-{repeat for top 5}
-
-<h2>Divergences & Signals</h2>
-{Analysis of divergent trends, leading indicators, and implications}
-
-<h2>Inflection Heatmap</h2>
-<table>
-| Metric | Q(-3) YoY | Q(-2) YoY | Q(-1) YoY | Q(latest) YoY | Direction |
-{visual trend using labels: Accelerating / Steady / Decelerating}
-</table>
-```
-
-All financial figures must use Daloopa citation format: `<a href="https://daloopa.com/src/{fundamental_id}">$X.XX million</a>`
-
-Tell the user where the HTML report was saved.
-
-Highlight the 2-3 most notable inflections and what they signal.
+Tell the user where the report was saved. Then give the two or three most notable inflections with the number and score behind each, whether each looks durable, and whether the stock has moved since the release that first showed it. If nothing cleared the threshold, say that plainly.

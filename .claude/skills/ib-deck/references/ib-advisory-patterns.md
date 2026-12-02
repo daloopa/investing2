@@ -44,20 +44,12 @@ Display as color-coded heatmap:
 
 ## Comps Table Format
 
-```
-| Company | Ticker | Mkt Cap | TEV    | Rev Growth | EBITDA Margin | P/E   | Fwd P/E | EV/EBITDA | EV/Rev |
-|---------|--------|---------|--------|------------|---------------|-------|---------|-----------|--------|
-| Peer 1  | XXX    | $XXbn   | $XXbn  | +X.X%      | X.X%          | XX.Xx | XX.Xx   | XX.Xx     | X.Xx   |
-| ...     |        |         |        |            |               |       |         |           |        |
-| **Median** |     |         |        | +X.X%      | X.X%          | XX.Xx | XX.Xx   | XX.Xx     | X.Xx   |
-| **Mean**   |     |         |        | +X.X%      | X.X%          | XX.Xx | XX.Xx   | XX.Xx     | X.Xx   |
-| **Target** | **XXX** | **$XXbn** | **$XXbn** | **+X.X%** | **X.X%** | **XX.Xx** | **XX.Xx** | **XX.Xx** | **X.Xx** |
-```
+Columns, in order: Company, Ticker, Mkt Cap, EV, Rev Growth, EBITDA Margin, P/E, EV/EBITDA, EV/Sales. Rows: one per peer, then **Median**, **25th-75th percentile**, then the **Target** in bold. All multiples are LTM and computed per `../../valuation-conventions.md` (share count, EV bridge, NM rules); show "NM" where a multiple is not meaningful and `n` beside each statistic. Add an NTM column only when consensus is sourced, labelled with its source and date.
 
 Footnotes at bottom:
-- Source: Daloopa (company filings), market data as of {date}
-- NTM estimates from consensus where available
-- LTM figures based on trailing four quarters
+- Source: Daloopa (company filings); prices: Daloopa, close on {date}
+- LTM figures are the four calendar quarters ending {period}
+- Out-of-industry peers and any third-party multiple, each identified
 
 ## Precedent Transactions Format
 
@@ -85,14 +77,10 @@ Footnotes at bottom:
 
 ## Football Field Format
 
-Display as horizontal bars, one per methodology:
-- Each bar spans from low to high estimate
-- Diamond marker at midpoint
-- Vertical dashed line at current price
-- Labels: methodology name on left, low/high values at bar ends
-- Order from top to bottom: DCF, P/E Comps, EV/EBITDA Comps, Precedent Txns, 52W Range
-
-Color coding:
-- Bars above current price → navy/steel blue tones
-- Bars below current price → gray tones
-- Current price line → red dashed
+Horizontal bars, one per methodology, built with the football-field component in `financial-components.md`:
+- Each bar spans from the low to the high value per share, with a tick at the base value
+- Vertical gold line at the current price, labelled with the price and its date
+- Labels: methodology name on the left, low and high values at the bar ends
+- Order from top to bottom: DCF, trading comps (EV/EBITDA, then P/E), SOTP if multi-segment, precedent transactions (control), LBO (control), 52-week range
+- Minority-basis methods in navy; control-basis methods in steel blue and labelled "(control)"; the 52-week range in gray
+- Values come from the valuation sidecars or the methodology table on the same slide, all on one price date, share count and bridge

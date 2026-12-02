@@ -2,13 +2,13 @@
 
 A ready-to-go financial analysis toolkit that connects Claude Code to [Daloopa's](https://daloopa.com) institutional-grade financial data. Built for hedge fund analysts (L/S equity, quant) who want AI-assisted fundamental research.
 
-Produces investment deliverables: **Research Notes (.docx)**, **Excel Models (.xlsx)**, **HTML Reports**, and **Pitch Decks (.pdf)**.
+Produces investment deliverables: **Research Notes (.html)**, **Excel Models (.xlsx)**, **HTML Reports**, and **Pitch Decks (.pdf)**.
 
 ## Prerequisites
 
 - **Claude Code** — Install with `npm install -g @anthropic-ai/claude-code`
 - **Daloopa account** — Sign up at [daloopa.com](https://daloopa.com)
-- **Python 3.9+** — For infrastructure scripts (market data, charts, Excel/Word/PDF rendering)
+- **Python 3.9+** — For infrastructure scripts (Excel models, PDF decks, optional Word export, market-data fallback). The HTML report skills need no Python.
 
 ## Quick Start
 
@@ -32,36 +32,61 @@ The `/setup` command will walk you through authenticating with Daloopa (OAuth op
 
 ## Available Commands
 
+Run `/setup` first: it walks through authentication and verifies the connection.
+
 ### Building Block Skills (HTML Reports)
 
 | Command | Description | Example | Output |
 |---------|-------------|---------|--------|
-| `/setup` | Interactive setup wizard | `/setup` | — |
-| `/earnings-review` | Full earnings analysis with guidance tracking | `/earnings-review AAPL` | `reports/AAPL_earnings_2025Q3.html` |
+| `/earnings-review` | Full earnings analysis with guidance tracking | `/earnings-review AAPL` | `reports/AAPL_earnings_review_2025Q3.html` |
 | `/earnings-prep` | Pre-earnings preparation report | `/earnings-prep AAPL` | `reports/AAPL_earnings_prep_2026Q1.html` |
 | `/earnings-flash` | Rapid first-read earnings flash | `/earnings-flash AAPL` | `reports/AAPL_earnings_flash_2025Q4.html` |
 | `/tearsheet` | Quick one-page company overview | `/tearsheet MSFT` | `reports/MSFT_tearsheet.html` |
 | `/industry` | Cross-company industry comparison | `/industry AAPL MSFT GOOG AMZN` | `reports/AAPL_MSFT_GOOG_AMZN_industry_comp.html` |
 | `/bull-bear` | Bull/bear/base scenario framework | `/bull-bear TSLA` | `reports/TSLA_bull_bear.html` |
-| `/guidance-tracker` | Track management guidance accuracy | `/guidance-tracker NVDA` | `reports/NVDA_guidance_tracker.html` |
-| `/inflection` | Auto-detect metric accelerations/decelerations | `/inflection AAPL` | `reports/AAPL_inflection.html` |
+| `/guidance-tracker` | Track management guidance accuracy | `/guidance-tracker NVDA` | `reports/NVDA_guidance_tracker_2025Q3.html` |
+| `/inflection` | Auto-detect metric accelerations/decelerations | `/inflection AAPL` | `reports/AAPL_inflection_2025Q3.html` |
 | `/capital-allocation` | Buybacks, dividends, shareholder yield | `/capital-allocation MSFT` | `reports/MSFT_capital_allocation.html` |
 | `/dcf` | DCF valuation with sensitivity analysis | `/dcf AAPL` | `reports/AAPL_dcf.html` |
 | `/comps` | Trading comparables with peer multiples | `/comps AAPL` | `reports/AAPL_comps.html` |
 | `/precedent-transactions` | Precedent M&A deal comps and multiples | `/precedent-transactions CRM` | `reports/CRM_precedent_transactions.html` |
-| `/supply-chain` | Interactive supply chain dashboard | `/supply-chain AAPL` | `reports/AAPL_supply-chain.html` |
+| `/supply-chain` | Interactive supply chain dashboard | `/supply-chain AAPL` | `reports/AAPL_supply_chain.html` |
 | `/unit-economics` | Bottoms-up unit economics decomposition | `/unit-economics SHAK` | `reports/SHAK_unit_economics.html` |
 | `/working-capital` | Cash conversion, earnings quality & working capital | `/working-capital AAPL` | `reports/AAPL_working_capital.html` |
-| `/comp-sheet` | Multi-company industry comp sheet model | `/comp-sheet AAPL` | `reports/AAPL_comp_sheet.xlsx` |
+| `/reverse-dcf` | Market-implied expectations: what growth and margins the price requires | `/reverse-dcf NVDA` | `reports/NVDA_reverse_dcf.html` |
+| `/sotp` | Sum-of-the-parts valuation by segment | `/sotp GOOG` | `reports/GOOG_sotp.html` |
+| `/football-field` | Valuation summary across DCF, comps, precedents and trading range | `/football-field AAPL` | `reports/AAPL_football_field.html` |
+| `/lbo` | Leveraged buyout analysis with sponsor returns | `/lbo HAS` | `reports/HAS_lbo.html` |
+| `/merger-model` | Accretion/dilution merger model for two public companies | `/merger-model ADBE FIGM` | `reports/ADBE_FIGM_merger_model.html` |
+| `/buyer-universe` | Strategic and financial buyers with capacity to pay | `/buyer-universe ETSY` | `reports/ETSY_buyer_universe.html` |
+| `/profile` | Pitch-book company profile strips, one page per company | `/profile AAPL MSFT` | `reports/profiles_AAPL_MSFT.html` |
+| `/activism` | Activist vulnerability assessment and likely playbook | `/activism DIS` | `reports/DIS_activism.html` |
+| `/credit` | Capital structure, maturity wall, leverage and coverage | `/credit CCL` | `reports/CCL_credit.html` |
+| `/forensic` | Accounting red-flag review and earnings quality screen | `/forensic SMCI` | `reports/SMCI_forensic.html` |
+| `/bom` | Product bill of materials: components, suppliers, costs, margin impact | `/bom AAPL iPhone` | `reports/AAPL_iphone_bom.html` |
+| `/read-across` | What one company's results imply for suppliers, customers and peers | `/read-across TSM` | `reports/TSM_read_across_2025Q3.html` |
+| `/call-diff` | Quarter-over-quarter changes in management language | `/call-diff META` | `reports/META_call_diff_2025Q3.html` |
+| `/expert-synthesis` | Synthesis of expert calls against management and the numbers | `/expert-synthesis NVDA` | `reports/NVDA_expert_synthesis.html` |
+| `/screen` | Idea-generation screen across a universe of companies | `/screen NVDA AMD AVGO MRVL` | `reports/screen_{slug}_2025Q3.html` |
 
-### Investment Deliverables (.docx, .xlsx, .pdf)
+### Knowledge Base (persistent memory, markdown)
+
+These write to `knowledge/` instead of `reports/`. Other skills read the folder automatically when it exists.
 
 | Command | Description | Example | Output |
 |---------|-------------|---------|--------|
-| `/research-note` | Professional Word research note | `/research-note AAPL` | `reports/AAPL_research_note.docx` |
+| `/knowledge-base` | Build or refresh a memory library for a company, industry or theme | `/knowledge-base NVDA` | `knowledge/NVDA/*.md` |
+| `/thesis-tracker` | Define an investment thesis once, then score it each quarter | `/thesis-tracker NVDA` | `knowledge/NVDA/thesis.md` + `reports/NVDA_thesis_tracker.html` |
+
+### Investment Deliverables (.html, .xlsx, .pdf)
+
+| Command | Description | Example | Output |
+|---------|-------------|---------|--------|
+| `/research-note` | Professional HTML research note (Word on request) | `/research-note AAPL` | `reports/AAPL_research_note.html` |
 | `/build-model` | Multi-tab Excel financial model | `/build-model AAPL` | `reports/AAPL_model.xlsx` |
-| `/initiate` | Initiate coverage (both outputs) | `/initiate AAPL` | `.docx` + `.xlsx` |
-| `/update` | Refresh coverage with latest data | `/update AAPL` | Updated `.docx` + `.xlsx` |
+| `/comp-sheet` | Multi-company industry comp sheet model | `/comp-sheet AAPL` | `reports/AAPL_comp_sheet.xlsx` |
+| `/initiate` | Initiate coverage (both outputs) | `/initiate AAPL` | `.html` + `.xlsx` |
+| `/update` | Refresh coverage with latest data | `/update AAPL` | Updated `.html` + `.xlsx` |
 | `/ib-deck` | Institutional-grade pitch deck | `/ib-deck AAPL` | `reports/AAPL_deck.pdf` |
 
 ### Model Maintenance (your existing .xlsx)
@@ -77,9 +102,7 @@ All reports are saved to the `reports/` directory. You can also just ask Claude 
 
 ## Plugin
 
-The 10 building block analysis skills are also available as a standalone **Claude Code plugin** that works in any project — no Python infrastructure needed, just a Daloopa account.
-
-See [daloopa/plugin](https://github.com/daloopa/plugin) or install from the Claude Code marketplace.
+The skills are also distributed as a standalone **Claude Code plugin** that works in any project with no Python infrastructure, just a Daloopa account. Install it from the Claude Code marketplace. (`scripts/sync_plugin.sh` is a maintainer tool for building the plugin from this repo; you do not need it to use the toolkit.)
 
 ## Data Access
 
@@ -89,17 +112,21 @@ Two MCP servers are pre-configured in `.mcp.json`:
 
 | Server | URL | Purpose |
 |--------|-----|---------|
-| `daloopa` | `mcp.daloopa.com/server/mcp` | Financial data — company fundamentals, KPIs, SEC filings |
+| `daloopa` | `mcp.daloopa.com/server/mcp` | Financial data — fundamentals, KPIs, filings and transcripts, stock prices |
 | `daloopa-docs` | `docs.daloopa.com/mcp` | Daloopa knowledgebase — API docs, how-tos, usage help |
 
-The **data server** provides 4 tools:
+The **data server** provides these tools:
 
 | Tool | Purpose |
 |------|---------|
-| `discover_companies` | Look up companies by ticker or name |
+| `discover_companies` | Look up companies by ticker or name; list industry peers |
 | `discover_company_series` | Find available financial metrics and KPIs for a company |
 | `get_company_fundamentals` | Pull financial data for specific metrics and periods |
-| `search_documents` | Search SEC filings (10-K, 10-Q, 8-K) for qualitative info |
+| `discover_comparable_companies_metrics`, `get_comparable_companies_fundamentals` | Peer metrics on a common basis |
+| `search_documents` | Keyword search across filings and transcripts |
+| `discover_company_documents`, `get_document_content` | List a company's filings and read one in full |
+| `get_stock_prices` | Daily OHLCV stock prices |
+| `get_expert_call_transcripts` | Expert call interviews (optional; only for firms with the feature enabled) |
 
 By default, authentication is via OAuth — a browser window opens on your first tool call. No API keys needed.
 
@@ -172,6 +199,11 @@ Full API docs: [docs.daloopa.com](https://docs.daloopa.com)
 │   └── skills/                # Claude Code skill definitions
 │       ├── data-access.md     # Shared data access reference
 │       ├── design-system.md   # Formatting and styling conventions
+│       ├── report-template.html # HTML/CSS template for every HTML report
+│       ├── kpi-taxonomy.md    # Operating KPIs by business model
+│       ├── valuation-conventions.md # Share count, EV bridge, multiples, FCF, discounting
+│       ├── metrics-definitions.md # Ratio definitions, pull windows, filing sections to read
+│       ├── earnings-methods.md # Earnings dates, guidance pairing, expectations bar
 │       ├── modeling-conventions.md # Reading a user's model conventions, statement linkage
 │       ├── setup/             # /setup — interactive setup wizard
 │       ├── earnings-review/   # /earnings-review — earnings analysis
@@ -190,9 +222,26 @@ Full API docs: [docs.daloopa.com](https://docs.daloopa.com)
 │       ├── supply-chain/      # /supply-chain — interactive supply chain dashboard
 │       ├── unit-economics/    # /unit-economics — unit economics decomposition
 │       ├── working-capital/   # /working-capital — cash conversion & earnings quality
+│       ├── reverse-dcf/       # /reverse-dcf — reverse DCF
+│       ├── sotp/              # /sotp — sum-of-the-parts
+│       ├── football-field/    # /football-field — valuation summary
+│       ├── lbo/               # /lbo — LBO analysis
+│       ├── merger-model/      # /merger-model — merger model
+│       ├── buyer-universe/    # /buyer-universe — potential acquirers
+│       ├── profile/           # /profile — company profile strips
+│       ├── activism/          # /activism — activist vulnerability
+│       ├── credit/            # /credit — credit analysis
+│       ├── forensic/          # /forensic — accounting red flags
+│       ├── bom/               # /bom — bill of materials
+│       ├── read-across/       # /read-across — earnings read-across
+│       ├── call-diff/         # /call-diff — management language diff
+│       ├── expert-synthesis/  # /expert-synthesis — expert call synthesis
+│       ├── screen/            # /screen — idea screen
+│       ├── knowledge-base/    # /knowledge-base — persistent memory library
+│       ├── thesis-tracker/    # /thesis-tracker — thesis definition and quarterly scoring
 │       ├── meta-skill/        # Internal: convert skills to MCP prompt functions
 │       ├── ib-deck/           # /ib-deck — pitch deck builder
-│       ├── research-note/     # /research-note — Word document output
+│       ├── research-note/     # /research-note — HTML research note
 │       ├── build-model/       # /build-model — Excel model output
 │       ├── initiate/          # /initiate — both outputs
 │       ├── update/            # /update — refresh coverage
@@ -214,7 +263,7 @@ Full API docs: [docs.daloopa.com](https://docs.daloopa.com)
 │   ├── projection_engine.py   # Forward financial projections
 │   ├── excel_builder.py       # Multi-tab Excel model builder (single-company)
 │   ├── comp_builder.py        # Multi-company comp sheet builder (8 tabs)
-│   ├── docx_renderer.py       # Word document renderer
+│   ├── docx_renderer.py       # Word document renderer (optional export)
 │   ├── pdf_renderer.py        # Markdown → styled PDF
 │   ├── deck_renderer.py       # HTML deck → PDF
 │   ├── report_differ.py       # Context diff for updates
@@ -223,9 +272,10 @@ Full API docs: [docs.daloopa.com](https://docs.daloopa.com)
 │   └── research_note.docx     # Word template (Jinja2 tags)
 ├── scripts/
 │   ├── create_template.py     # Generate the Word template
-│   ├── sync_plugin.sh         # Sync shared skills to plugin repo
+│   ├── sync_plugin.sh         # Maintainer tool: build the plugin from this repo
 │   └── docs_crawler.py        # Re-crawl Daloopa docs
 ├── daloopa_docs/              # API documentation (local copy)
+├── knowledge/                 # Knowledge base / memory library (gitignored)
 ├── reports/                   # Generated reports (gitignored)
 │   ├── .charts/               # Generated charts
 │   └── .tmp/                  # Context JSON files

@@ -66,6 +66,12 @@ DEFAULT_OUTPUT_DIR = "reports/.charts"
 
 TITLE_FONTSIZE = 14
 LABEL_FONTSIZE = 11
+SOURCE_FONTSIZE = 8
+DEFAULT_SOURCE_LINE = "Source: Daloopa (company filings)"
+
+# Source line drawn under every chart (design-system Chart Styling). Set per run
+# from the chart data's optional "source" key; an empty string or false omits it.
+_source_line = DEFAULT_SOURCE_LINE
 
 
 # ---------------------------------------------------------------------------
@@ -109,6 +115,10 @@ def _save(fig, output_path):
     if parent:
         os.makedirs(parent, exist_ok=True)
     fig.tight_layout()
+    if _source_line:
+        fig.text(0.01, -0.01, _source_line, ha="left", va="top",
+                 fontsize=SOURCE_FONTSIZE, fontstyle="italic",
+                 color=COLORS["dark_gray"])
     fig.savefig(output_path, dpi=DEFAULT_DPI, bbox_inches="tight",
                 facecolor="white", edgecolor="none")
     plt.close(fig)
@@ -518,6 +528,10 @@ def chart_dcf_sensitivity(data, output_path):
     ax.set_yticks(np.arange(len(growth_values) + 1) - 0.5, minor=True)
     ax.grid(which="minor", color=COLORS["mid_gray"], linewidth=0.5)
     ax.tick_params(which="minor", bottom=False, left=False)
+    # Design system: grid lines only, no box border around the plot
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.tick_params(which="major", length=0)
 
     _save(fig, output_path)
 
@@ -586,6 +600,15 @@ def main():
             _error(f"Data file not found: {args.data_file}")
         except json.JSONDecodeError as exc:
             _error(f"Invalid JSON in data file: {exc}")
+
+    # Source line under the chart: data["source"] overrides the default;
+    # "" or false omits it.
+    global _source_line
+    if isinstance(data, dict) and "source" in data:
+        src = data.get("source")
+        _source_line = str(src) if src else ""
+        if _source_line and not _source_line.lower().startswith("source"):
+            _source_line = f"Source: {_source_line}"
 
     # Resolve output path
     output_path = args.output or _default_output_path(args.chart_type)

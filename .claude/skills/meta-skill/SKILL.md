@@ -15,6 +15,7 @@ Read these files first — you need them all loaded before you start converting:
 1. **Shared references:**
    - `.claude/skills/data-access.md` — data access patterns, tool signatures, citation rules
    - `.claude/skills/design-system.md` — formatting, analytical voice, HTML template, color palette
+   - `.claude/skills/kpi-taxonomy.md` — operating KPIs by business model; inline the relevant rows (or the full table) into any prompt whose skill points to it, since MCP prompts cannot read files
    - `.claude/skills/modeling-conventions.md` — reading the user's model conventions, three-statement linkage (workbook-edit skills only)
    - `.claude/skills/fix-debug-audit/references/model-checks.md` — model integrity checks and difference signatures (workbook-edit skills only)
 

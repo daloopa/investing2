@@ -191,6 +191,7 @@ def cmd_risk_free_rate(args):
             result = {
                 "rate": latest_value,
                 "source": "FRED",
+                "is_default": False,
                 "as_of": latest_date.strftime("%Y-%m-%d"),
             }
             print(json.dumps(result, indent=2, default=str))
@@ -208,6 +209,7 @@ def cmd_risk_free_rate(args):
     result = {
         "rate": 4.5,
         "source": "default",
+        "is_default": True,
         "as_of": datetime.now().strftime("%Y-%m-%d"),
         "warning": "Using default rate. Set FRED_API_KEY in environment or .env for live data.",
     }

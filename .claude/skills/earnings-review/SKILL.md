@@ -1,246 +1,107 @@
 ---
 name: earnings-review
-description: Full earnings analysis with guidance tracking for a given company
+description: Full earnings analysis of the latest reported quarter for a given company
 argument-hint: TICKER
 ---
 
 Perform a comprehensive earnings analysis for the company specified by the user: $ARGUMENTS
 
-**Before starting, read `../data-access.md` for data access methods and `../design-system.md` for formatting conventions.** Follow the data access detection logic and design system throughout this skill.
+**Before starting, read `../data-access.md`, `../design-system.md` (with `../report-template.html`), `../earnings-methods.md`, `../metrics-definitions.md`, `../valuation-conventions.md` and `../kpi-taxonomy.md`.**
 
-Follow these steps:
+This is the full analysis of a reported quarter. The report a reader sees is short: the verdict, one results table, the guide and what it implies for the rest of the year, three drivers, three risks. The supporting tables go in an appendix. Three analyses belong to other skills and get only a short summary here (`../earnings-methods.md` Section 9): the full guidance record (`/guidance-tracker`), the language comparison (`/call-diff`) and read-throughs to other companies (`/read-across`). This skill owns the implied-remainder calculation.
 
-## 1. Company Lookup
-Look up the company by ticker using `discover_companies`. Capture:
-- `company_id`
-- `latest_calendar_quarter` — anchor for all period calculations below (see `../data-access.md` Section 1.5)
-- `latest_fiscal_quarter`
-- Firm name for report attribution (default: "Daloopa") — see `../data-access.md` Section 4.5
+## 1. Setup and Ingestion Gate
+Run the standard company setup (`../data-access.md` Section 1.2), then the ingestion gate in `../earnings-methods.md` Section 1. Call the quarter under review **Q0**. Use fiscal labels throughout.
 
-## 2. Core Financial Metrics
-Calculate 8 quarters backward from `latest_calendar_quarter`. Search for these metrics, then pull:
+From the prior-reports check, note any `/guidance-tracker`, `/call-diff` and `/read-across` reports for Q0, and the previous quarter's review. If `knowledge/{TICKER}/thesis.md` exists with `status: active`, read its pillars.
 
-**Income Statement:**
-- Revenue / Net Sales
-- Gross Profit
-- Operating Income / EBIT
-- EBITDA (if not reported, compute as Operating Income + D&A — label it "EBITDA (calc.)")
-- Net Income
-- Diluted EPS
-- Operating Expenses (SG&A, R&D where available)
+## 2. Pull the Numbers
+**Display:** 8 quarters. **Pull:** 12 quarters ending at Q0 (`../metrics-definitions.md` Section 1), so every displayed quarter has a year-over-year comparison. Check cash flow items for year-to-date reporting before any calculation (Section 2 of that file). Definitions of EBITDA, FCF and the ratios are in its Section 4.
 
-**Cash Flow & Balance Sheet:**
-- Operating Cash Flow
-- CapEx (Purchases of property, plant and equipment)
-- Free Cash Flow (compute as Operating Cash Flow - CapEx — label it "FCF (calc.)")
-- D&A (needed for EBITDA calc if not directly reported)
+- **P&L**: revenue, gross profit, cost of revenue by type where disclosed, R&D, SG&A, operating income, D&A, net income, diluted EPS, diluted share count
+- **Non-GAAP**: the company's non-GAAP operating income and EPS where reported, and the excluded items (stock-based compensation, restructuring, amortization)
+- **Cash flow and balance sheet**: operating cash flow, capex, stock-based compensation, receivables, inventory, deferred revenue
+- **Breakdowns**: segment revenue and profit, geographic revenue
+- **Operating KPIs** (`../kpi-taxonomy.md`; `knowledge/{TICKER}/kpis.md` if present; discover without a period filter). Priority: the KPIs management led with, the ones that lead revenue (backlog, RPO, bookings, net adds, deferred revenue), the ones the company guides on, and any KPI dropped or redefined this quarter
+- **Guidance series** for the quarter before Q0 (the guide for Q0), for Q0 (the new guides), and for the earlier quarters of the current fiscal year (the path of the full-year guide)
 
-For any derived/computed metric, mark it with "(calc.)" so the reader knows it's not directly sourced.
+Keep operating KPIs separate from financial lines. Footnote one-time items that distort a quarter so the year-over-year comparison is not misleading.
 
-Flag any one-time items that distort a quarter (e.g., tax charges, impairments, litigation settlements) with a footnote so YoY comparisons aren't misleading.
+## 3. What the Quarter Showed
+Compute, with a script:
+- Year-over-year growth for revenue, EPS, each segment and each KPI, for all 8 displayed quarters, and whether growth accelerated or decelerated in Q0
+- Gross, operating and net margin, and the year-over-year change in bps
+- R&D and SG&A as a share of revenue; whether cost of revenue grew faster or slower than revenue
 
-## 3. Company-Specific KPIs
-First, think about what the most important KPIs are for THIS specific company based on its business model and what drives its valuation. For example:
-- **SaaS/cloud**: ARR, net revenue retention, RPO/cRPO, customers >$100K
-- **Consumer tech**: DAU/MAU, ARPU, engagement metrics, installed base, paid subscribers
-- **E-commerce/marketplace**: GMV, take rate, active buyers/sellers, order frequency
-- **Retail**: same-store sales, store count, average ticket, transactions
-- **Telecom/media**: subscribers, churn, ARPU, content spend
-- **Hardware**: units shipped, ASP, attach rate
-- **Financial services**: AUM, NIM, loan growth, credit quality metrics
-- **Pharma/biotech**: pipeline stage, patient starts, scripts, market share
+Then explain the result. For revenue: which segments carried or dragged it, and whether growth came from volume, price or mix (use the revenue build for the business model in `../kpi-taxonomy.md`). For each margin that moved: the cause (pricing against cost inflation, mix, scale against investment, a one-time item, currency). Note seasonality where it explains a sequential swing.
 
-Then search for those specific KPIs by name, plus cast a wider net for anything else available. Also search for:
-- Segment/product revenue breakdown
-- Geographic revenue breakdown
+## 4. Guidance: the Result, the New Guide and the Implied Remainder
+**Q0 against its guide.** Pair and classify each guided metric per `../earnings-methods.md` Section 5. Name the benchmark in every verdict (Section 4). For context on whether this result was typical, take the record and the guidance-implied bar from a `/guidance-tracker` report that qualifies for reuse (`../data-access.md` Section 7) and link to it; without one, pair only the last four quarters for the metrics discussed here, show them as a table with no statistics, and point to `/guidance-tracker {TICKER}`.
 
-Pull for the same 8-quarter period. If some KPIs only have data for recent quarters, include what's available and note the gap.
+**The new guide.** List what management guided for next quarter and for the fiscal year, on its stated basis. Classify any change to a full-year guide as a raise, cut or maintain per Section 5.2.
 
-## 4. Growth & Margins
-Calculate and present:
-- YoY revenue growth for each of the last 4 quarters (not just one)
-- Gross margin, operating margin, EBITDA margin, net margin trends over 8 quarters
-- EPS growth YoY for each of the last 4 quarters
-- Segment revenue YoY growth for the most recent quarter
-- Geographic revenue YoY growth for the most recent quarter
-- KPI growth rates where applicable
+**Implied remainder.** Where a full-year guide exists, run the calculation in `../earnings-methods.md` Section 6 for each guided metric and show the working: the change in the full-year guide, the quarter's beat, the implied change to the remaining quarters, and the growth the remainder requires against the same quarters a year earlier. State the reading in plain words ("the $1.0bn raise is smaller than the $1.6bn beat: the rest of the year was cut by $0.6bn").
 
-If the company has strong seasonality (e.g., retail Q4 holiday, back-to-school, cyclical patterns), add a note so the reader interprets QoQ swings correctly.
+**Consensus**, only where a source provides it (`../data-access.md` Section 3), named and dated. Otherwise "consensus not available".
 
-## 4.5. Cost Structure & Margin Drivers
-Decompose what's driving margin trends. This turns the margin table from Section 4 into an analytical narrative.
+## 5. Read the Call
+Read the Q0 results release and the call transcript in full (`../earnings-methods.md` Section 7). Extract: management's explanation of the quarter's drivers, the outlook and its stated assumptions, segment commentary, items called out as one-time, and two or three direct quotes where the wording matters, each cited.
 
-**COGS Analysis:**
-- Pull product COGS and services COGS (or equivalent cost breakdown) if available
-- Identify the 3-5 biggest cost line items and their YoY trends
-- Is COGS growing faster or slower than revenue? If slower, what's driving the efficiency — input costs, mix shift, pricing power, or scale leverage?
+**Language changes.** `/call-diff` owns the comparison with the prior quarter. Reuse its report for Q0 if one qualifies; otherwise mention a change only when it bears on this report's conclusion, and point to `/call-diff {TICKER}`.
 
-**OpEx Breakdown:**
-- Pull R&D and SG&A separately for the last 8 quarters
-- Compute R&D % of revenue and SG&A % of revenue trends
-- Is the company investing more in R&D (growth mode) or cutting SG&A (efficiency mode)? Both? Neither?
-- Flag any quarter where OpEx growth materially exceeds revenue growth — that's operating deleverage
+**Expert calls (optional)**, per `../earnings-methods.md` Section 8: one short section on where insiders confirm management's account, contradict it, or describe something not yet in the numbers. Each view is labelled as opinion and cited.
 
-**Margin Driver Synthesis:**
-For each major margin (gross, operating, net), write 1-2 sentences identifying what's driving expansion or compression:
-- Pricing power vs cost inflation
-- Mix shift (higher-margin products/services growing faster)
-- Scale leverage vs investment spending
-- One-time items distorting the trend
-- FX impact if material
+## 6. Quality of the Result
+Before calling the quarter good or bad, check what it was made of, using the figures pulled in Step 2:
+- **Cash conversion**: `CFO ÷ (NI + D&A + SBC)` on an LTM basis (`../metrics-definitions.md` Section 4), and its direction
+- **GAAP to non-GAAP gap**: the size of the excluded items as a share of non-GAAP operating income, and whether it is widening
+- **Stock-based compensation** as a share of revenue, and the change in diluted shares over the year
+- **Receivables against revenue**: year-over-year growth of each; deferred revenue where it is material
+- **One-time items** in the quarter and their effect on the headline numbers
 
-Include this as a commentary block after the margins table in the report. Cite specific Daloopa figures.
+Report only what is notable. If a check raises a concern, say so and point to `/forensic`, which owns the full treatment.
 
-## 5. Guidance vs Actuals
-Search for guidance series (revenue guidance, EPS guidance, margin guidance, OpEx guidance, any KPI guidance). If available:
-- Pull guidance and actual results
-- CRITICAL: Apply +1 quarter offset — guidance from Q(N) applies to Q(N+1) results
-- Calculate beat/miss amounts and percentages
-- Note patterns (consistent beats, narrows, etc.)
-- If the company provides directional guidance (e.g., "low-to-mid-teens growth") rather than hard numbers, note this and compare against the actual growth rate
+## 7. Market Reaction and Valuation
+Compute the reaction to the Q0 release per `../earnings-methods.md` Sections 2 and 3, and state the convention. Set it against prior prints: reuse the reaction table from the `/guidance-tracker` report if one qualifies; otherwise compute the previous four and show them as a table (no average at that sample size).
 
-If no formal guidance series exist, note that the company does not provide quantitative guidance.
+From the latest close and the trailing four quarters, compute market cap, EV, trailing P/E and EV/EBITDA using the definitions in `../valuation-conventions.md` Sections 2 to 4, each marked "(calc.)". Say in one line what the market is paying for this growth rate after the print. Do not go further: `/comps` and `/reverse-dcf` own valuation.
 
-## 6. Consensus Context (if available)
-If consensus estimates are available (see ../data-access.md Section 3), add:
-- Consensus revenue and EPS vs actual results — beat/miss vs Street
-- Estimate revision trends (are estimates moving up or down?)
-- Note the source of consensus data used
+Analyst reactions and price-target changes are optional. Include them only from a permitted source (`../data-access.md` Sections 2.5 and 8.6); do not run generic news or price-target queries.
 
-If consensus data is not available, skip this section and note "consensus data not available."
+## 8. Drivers, Risks and What It Means for Others
+**Three drivers.** The three things that most determine where results go from here, each with its number: for example a KPI trajectory and what it implies for next quarter's revenue, a backlog or deferred-revenue build and when it converts, a margin lever and how much of it is left.
 
-## 7. Management Commentary
-Search SEC filings/documents for management commentary. Try multiple searches to get broad coverage:
-- First search: "results" or "record" for earnings highlights
-- Second search: "outlook" or "guidance" for forward-looking commentary
-- Third search: strategy-specific terms relevant to the company (e.g., "AI", "cloud", "subscribers")
-- If a search returns empty, try broader single-keyword searches before giving up
+**Three risks.** The three most likely ways the forward view breaks, each with the assumption it attacks and the datapoint that would show it. If the guide needs several things to go right at once, say so.
 
-Extract:
-- Earnings results and key drivers
-- Forward outlook and guidance language
-- Segment performance highlights
-- Any notable call-outs (one-time items, macro commentary, strategic updates)
-- Direct management quotes where available (with document citations)
+**The single metric to watch next quarter**, and the level that would change the view.
 
-## 7.2. Expert Call Color (optional)
-Call `get_expert_call_transcripts(company_id)` (see `../data-access.md` Section 1.8). If the tool is unavailable or returns a message instead of calls, skip this step and leave expert-call content out of the report.
+**Read-throughs.** `/read-across` owns this. If its report for Q0 qualifies for reuse, give its top three names, one line each, and link to it. Otherwise name the three related companies most affected, one line each (the cited datapoint and the direction), and point to `/read-across {TICKER}`. No additional data pulls for this.
 
-Otherwise, triage by `summary` and read the calls most relevant to this quarter (favor recent `call_date`). Extract what insiders say about demand, pricing, competition, margins and product adoption, and set it against Step 7:
-- **Confirms**: where expert views back up management's narrative or the reported numbers
-- **Contradicts**: where experts see something different (e.g., softer demand than management describes, share loss, pricing pressure) — these are the most valuable
-- **Ahead of the numbers**: trends experts flag that haven't shown up in reported results yet
+**Thesis check**, only if an active `thesis.md` exists: which pillars this quarter confirmed and which it weakened, one line each. `/thesis-tracker` does the scoring.
 
-Label each point as expert opinion, state the `interviewed_affiliation`, and cite every one: `[Expert call: {interviewed_affiliation}, {call_date}]({url})`.
+## 9. Save Report
+Save to `reports/{TICKER}_earnings_review_{Q0}.html` (Q0 as `YYYYQn`) with `<meta name="daloopa-quarter" content="{Q0}">`, using the `<style>` block from `../report-template.html`. Build the tables and charts with a script from the pulled data (`../data-access.md` Section 8.1), asserting that segments sum to revenue and that every growth rate and margin recomputes from the table.
 
-## 7.5. News Context & Stock Reaction
-**Stock price reaction (from Daloopa):**
-Use `get_stock_prices` (see `../data-access.md` Section 1.7) to get the actual post-earnings price move. Pull prices for a window around the earnings date: `start_date` = 1 trading day before the likely earnings date (estimate from the `latest_calendar_quarter` end + ~30-45 days), `end_date` = 3 trading days after. Compute the next-day percentage change from the pre-earnings close to the post-earnings close. This gives you the hard number for "how did the stock react."
+**Main report** (length target in `../earnings-methods.md` Section 10):
+1. Title "{Company} ({TICKER}) — Earnings Review, {fiscal label of Q0}" and the meta line.
+2. **Bottom-line block.** The call is the verdict on the quarter that a PM would act on, for example: "Above the guide, but on price: units fell for a third quarter and the full-year raise is smaller than the beat." Three cited supports, and what would change the view.
+3. **Results table**: Q0 against the year-ago quarter and the prior quarter, with the guide and its classification where one exists. Rows: revenue, the main segments, gross and operating margin, EPS, FCF (calc.) and the lead KPIs.
+4. **Chart 1, revenue and growth**: bars for quarterly revenue over 8 quarters, a line for year-over-year growth on a labelled second axis.
+5. **Guidance and implied remainder**: the Q0 result against its guide, the new guides, and the implied-remainder working as a small table. **Chart 2, range versus actual** for the primary guided metric, over the quarters paired in Step 4: a vertical bar from guide low to high (steel blue) with the actual as a dot (green on the favorable side of the range, crimson on the unfavorable side, navy within it), and the new guide at the right.
+6. **What drove the quarter**: the revenue and margin explanation from Step 3, in prose, with management's account from Step 5 and where the numbers support or contradict it. Quality-of-result findings from Step 6, only those that are notable.
+7. **Market reaction and valuation** (Step 7), briefly.
+8. **Three drivers, three risks, the metric to watch.**
+9. **Read-throughs** (three lines) and the thesis check if applicable.
+10. **Next steps** (`../data-access.md` Section 7), chosen from what this quarter showed.
 
-Also pull the current stock price (3 most recent calendar days) so the report includes where the stock trades NOW relative to the post-earnings reaction.
+**Appendix** (`<h2 id="appendix">`), tables for reference, with commentary only where one changes the conclusion:
+- Financials, 8 quarters, with year-over-year sub-rows
+- Margins and cost ratios, 8 quarters, and **Chart 3, margin trend** (gross, operating and net margin lines)
+- Segment and geographic revenue with growth
+- Operating KPIs, with any disclosure gap or redefinition noted
+- Non-GAAP reconciliation items and the quality checks
+- Prior reactions table; expert views if calls were available
 
-**Web search for context:**
-Run 2 WebSearch queries to add external context around the earnings:
-1. `"{TICKER} {company_name} earnings {latest_quarter} {year}"` — coverage and analyst reactions
-2. `"{TICKER} analyst price target {year}"` — sell-side sentiment
+Then the footer. Run the Final Checks in `../design-system.md` before saving.
 
-**Source quality (MANDATORY):** Follow `../data-access.md` Section 2.5 — cite only primary sources (SEC filings, IR pages, press releases, transcripts) and Tier-1 financial press (Reuters, Bloomberg, WSJ, FT). Never use or cite Yahoo Finance editorial, Benzinga, Seeking Alpha, Motley Fool, Zacks, TipRanks, StockTwits, Reddit, or similar aggregators/blogs.
-
-Distill into a brief **Earnings Context** block (3-5 bullet points):
-- How did the stock react to earnings? (use the actual price data from `get_stock_prices`, not just search results)
-- What were the key analyst takeaways or debates?
-- Any price target changes or rating changes post-earnings?
-- Any macro/industry context that affected the quarter?
-
-Keep this concise — it supplements the Daloopa data with market reaction context. Include it as a short section in the report before the Forward Outlook.
-
-## 7.6. Forward Outlook & Revenue Drivers
-
-Synthesize the backward-looking data into a forward-looking view. This section turns the earnings analysis from "what happened" into "what it means for the future."
-
-**Forward Guidance Analysis:**
-- What is management guiding for NEXT quarter and/or full year? Extract specific numbers (revenue range, EPS range, margin targets, CapEx plans).
-- Is the guide conservative or aggressive? Compare to: (a) the company's historical beat rate from Section 5, (b) the current run rate extrapolated forward, (c) consensus if available. A company that beats by 3% every quarter and guides flat is sandbagging; a company that guides for acceleration after 3 quarters of deceleration is aggressive.
-- How does forward guidance compare to trailing trends? If revenue grew +8% YoY last quarter and guidance implies +5%, is management signaling deceleration or being conservative?
-
-**Revenue Driver Decomposition:**
-- Break down what's driving growth: volume vs price vs mix. Which segments are contributing vs dragging?
-- For each major segment, identify the unit economics driver: units x ASP, subscribers x ARPU, GMV x take rate, etc.
-- What has to happen for current growth rates to sustain? If growth is coming from price increases, is there a ceiling? If from volume, is the TAM expanding or saturating?
-
-**KPI Trajectory Implications:**
-- Connect KPI trends to revenue outlook. If subscriber growth is decelerating, what does that imply for next quarter's revenue? If ASPs are rising but units are flat, is that sustainable?
-- If backlog/RPO/deferred revenue is building, when does it convert to recognized revenue? If it's declining, that's a leading indicator of future revenue pressure.
-- Flag any KPI-to-revenue divergences (e.g., user growth accelerating but ARPU declining — net effect on revenue?)
-
-**Trend Synthesis:**
-- Looking at the last 4-8 quarters holistically — is this company accelerating, decelerating, or at a plateau?
-- What's the single most important metric to watch next quarter? Why?
-- Are operating KPIs leading or lagging the financial results?
-
-**Risks to the Forward View:**
-- What could go wrong with the guidance? What assumptions are embedded that could break?
-- Identify the 2-3 biggest risks to the forward trajectory: competitive threats, macro sensitivity, product cycle dependency, regulatory risk, customer concentration.
-- If the bull case requires multiple things to go right simultaneously, flag that explicitly.
-
-## 7.7. Read-Throughs & Competitive Implications
-
-This is one of the most valuable sections of the report. Every company's earnings contain signal about adjacent companies — suppliers, customers, competitors, and the broader industry. An analyst covering a sector doesn't just read one company's print; they read it for what it says about every other name in their portfolio.
-
-**Identify the Read-Through Universe:**
-Think about who is most affected by this company's results. Consider:
-- **Suppliers**: If this company's revenue/COGS/CapEx changed materially, which suppliers feel it? (e.g., AAPL iPhone strength → TSMC, Broadcom, Corning benefit; AAPL CapEx guidance up → supplier order books filling)
-- **Customers**: If this company is a major input to others, what do its pricing/volume trends imply? (e.g., TSMC price increases → margin pressure for AAPL, AMD, NVDA)
-- **Direct competitors**: How does this quarter compare to what peers have reported or guided? Is this company gaining or losing share? (e.g., MSFT cloud growth accelerating while AMZN AWS decelerates → share shift)
-- **Indirect competitors / substitutes**: Any signals about demand shifting between categories? (e.g., strong enterprise software spend → weak services/consulting spend)
-- **Industry bellwether signals**: If this is a large company, what do its results say about the macro/sector? (e.g., consumer discretionary weakness at WMT → read-through to all retail)
-
-**For each read-through (aim for 5-8), state:**
-1. **The affected company** (ticker + name)
-2. **The specific data point** from this earnings that creates the read-through — cite the Daloopa figure
-3. **The implication** — bullish or bearish for the adjacent company, and why
-4. **Confidence level** — is this a direct/disclosed relationship (high confidence) or an inferred/estimated one (moderate)?
-
-**Example read-throughs:**
-- "AAPL Services revenue grew +14% YoY to $26.3B → **Positive for APP (AppLovin)**: Apple's App Store is a major distribution channel; growing Services revenue confirms healthy app ecosystem spending. **Negative for GOOG**: AAPL's growing services monetization strengthens their negotiating leverage on the Google TAC agreement."
-- "TSMC guided CapEx up 25% YoY → **Positive for ASML, AMAT, LRCX, KLAC**: equipment spend is the most direct read-through to semicap names. ASML in particular given EUV concentration."
-- "NFLX added 19M subscribers vs 13M expected → **Negative for DIS, WBD, PARA**: In a zero-sum attention economy, NFLX's accelerating sub growth likely came partly at the expense of other streamers."
-
-**Sequencing context:**
-- Note whether this company reported before or after its peers this earnings season. If it's early in the cycle, the read-throughs are forward-looking predictions. If it's late, compare against what peers already reported — confirm or contradict the emerging narrative.
-- If a peer has already reported, note any divergence: "MSFT reported cloud growth of +29% last week; today's AMZN AWS at +19% confirms the share shift narrative."
-
-**Web research for validation:**
-Run 1-2 targeted searches to validate read-throughs:
-- `"{TICKER} earnings read through implications {year}"` — analyst commentary on cross-company signals
-- `"{TICKER} {peer_ticker} competitive positioning {year}"` — specific competitive dynamics
-
-Present as a structured list in the report, grouped by relationship type (Suppliers / Customers / Competitors / Industry). Each read-through should be a concise 2-3 sentence paragraph with the data citation, the affected name, and the implication.
-
-## 8. Save Report
-Save to `reports/{TICKER}_earnings_{PERIOD}.html` (where PERIOD is the most recent quarter analyzed) using the HTML report template from `../design-system.md`. Write the full analysis as styled HTML with the design system CSS inlined. This is the final deliverable — no intermediate markdown step needed.
-
-The report should include:
-- Executive summary (2-3 sentence overview of the quarter + 2-3 most notable findings)
-- Core financial metrics table (8 quarters, periods as columns, metrics as rows, including FCF)
-- Segment and geographic revenue breakdown tables
-- KPI table (with notes on any data gaps)
-- Margin trends table (8 quarters)
-- Cost structure & margin driver commentary (after margins table)
-- YoY growth rates table (last 4 quarters, showing each quarter's YoY)
-- Guidance vs actuals table (if applicable) with pattern analysis
-- News context (analyst reactions, price target changes, market sentiment)
-- Forward outlook and revenue drivers analysis
-- Management commentary with direct quotes and document citations
-- Expert call color — confirms / contradicts / ahead of the numbers, each with its expert call citation (only if expert calls were available)
-- Read-throughs & competitive implications (grouped by Suppliers / Customers / Competitors / Industry)
-- Seasonality note if applicable
-
-All financial figures must use Daloopa citation format: `<a href="https://daloopa.com/src/{fundamental_id}">$X.XX million</a>`
-
-Tell the user where the HTML report was saved.
-
-Highlight the 2-3 most notable findings with a critical lens:
-- **Quality of earnings**: Are the beats sustainable or driven by one-time items, favorable timing, or accounting changes? Is revenue growth real or pulled forward?
-- **Red flags**: Any deterioration in cash conversion, growing GAAP vs non-GAAP gaps, rising SBC dilution, margin expansion from under-investment?
-- **What the market is missing**: What does the data say that consensus might not be pricing in — positive or negative?
+Tell the user where the report was saved and give the call in one sentence, followed by the two or three findings that matter most: whether the result is sustainable or flattered, any quality concern, and what the guide implies for the rest of the year.
