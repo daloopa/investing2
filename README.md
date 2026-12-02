@@ -1,12 +1,14 @@
-# Daloopa Starter Kit for Claude Code
+# Daloopa Starter Kit for AI Coding Agents
 
-A ready-to-go financial analysis toolkit that connects Claude Code to [Daloopa's](https://daloopa.com) institutional-grade financial data. Built for hedge fund analysts (L/S equity, quant) who want AI-assisted fundamental research.
+A ready-to-go financial analysis toolkit that connects your AI coding agent to [Daloopa's](https://daloopa.com) institutional-grade financial data. Built for hedge fund analysts (L/S equity, quant) and investment bankers who want AI-assisted fundamental research.
+
+It works with **Claude Code**, **OpenAI Codex**, **Cursor**, and any other agent that supports [Agent Skills](https://agentskills.io) (`SKILL.md` folders) and remote MCP servers. The skills are plain markdown instructions and the data comes through Daloopa's MCP server, so nothing here is tied to one agent.
 
 Produces investment deliverables: **Research Notes (.html)**, **Excel Models (.xlsx)**, **HTML Reports**, and **Pitch Decks (.pdf)**.
 
 ## Prerequisites
 
-- **Claude Code** — Install with `npm install -g @anthropic-ai/claude-code`
+- **An AI coding agent** that supports Agent Skills and MCP, such as [Claude Code](https://docs.claude.com/en/docs/claude-code), [OpenAI Codex](https://developers.openai.com/codex) or [Cursor](https://cursor.com)
 - **Daloopa account** — Sign up at [daloopa.com](https://daloopa.com)
 - **Python 3.9+** — For infrastructure scripts (Excel models, PDF decks, optional Word export, market-data fallback). The HTML report skills need no Python.
 
@@ -14,25 +16,86 @@ Produces investment deliverables: **Research Notes (.html)**, **Excel Models (.x
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/daloopa/investing.git && cd investing
+git clone https://github.com/daloopa/investing2.git && cd investing2
 
-# 2. Install Python dependencies
-pip3 install -r requirements.txt
+# 2. Install Python dependencies (optional: only Excel, PDF and Word outputs need them)
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
 
-# 3. Open in Claude Code
+Then connect your agent, below. The first time a skill calls a Daloopa tool, OAuth opens in your browser to log you in. No API keys or `.env` files are needed.
+
+### Claude Code
+
+Everything is pre-configured: skills in `.claude/skills/`, MCP servers in `.mcp.json`, project instructions in `CLAUDE.md`.
+
+```bash
 claude
-
-# 4. Run the setup wizard
 /setup
 ```
 
-The `/setup` command will walk you through authenticating with Daloopa (OAuth opens in your browser), verifying the MCP connection, and running your first query.
+`/setup` walks through authentication, verifies the connection and runs a first query. Run any skill as a slash command, for example `/tearsheet AAPL`.
 
-**That's it.** On your first Daloopa tool call, OAuth will prompt you to log in via your browser. No API keys or `.env` files needed.
+### OpenAI Codex
+
+Codex reads skills from `.agents/skills/` and project instructions from `AGENTS.md`. Point both at the existing files:
+
+```bash
+mkdir -p .agents && ln -s ../.claude/skills .agents/skills
+ln -s CLAUDE.md AGENTS.md
+```
+
+Add the Daloopa MCP servers to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.daloopa]
+url = "https://mcp.daloopa.com/server/mcp"
+
+[mcp_servers.daloopa-docs]
+url = "https://docs.daloopa.com/mcp"
+```
+
+Log in once, then start Codex in the repo:
+
+```bash
+codex mcp login daloopa
+codex
+```
+
+Ask for a skill by name, for example "run the tearsheet skill for AAPL". Older Codex versions may need `experimental_use_rmcp_client = true` in `config.toml` for OAuth on remote servers. See the Codex docs on [skills](https://developers.openai.com/codex/skills) and [MCP](https://developers.openai.com/codex/mcp).
+
+### Cursor
+
+Cursor's agent loads skills from `.claude/skills/` automatically. Add the MCP servers to `.cursor/mcp.json` in the repo (or `~/.cursor/mcp.json` for all projects):
+
+```json
+{
+  "mcpServers": {
+    "daloopa": { "url": "https://mcp.daloopa.com/server/mcp" },
+    "daloopa-docs": { "url": "https://docs.daloopa.com/mcp" }
+  }
+}
+```
+
+Agent Skills support in Cursor is newer; if skills do not appear, check that it is enabled in Cursor's settings. See [Cursor's skills docs](https://cursor.com/docs/skills).
+
+### Other agents
+
+Any agent that supports Agent Skills and remote MCP servers can run the toolkit:
+
+1. **Skills:** point the agent's skills directory at `.claude/skills/` (copy or symlink it to wherever your agent looks).
+2. **MCP:** add `https://mcp.daloopa.com/server/mcp` (data) and, optionally, `https://docs.daloopa.com/mcp` (documentation) as remote HTTP MCP servers.
+3. **Instructions:** give the agent `CLAUDE.md` as its project instructions (many agents read `AGENTS.md`; a symlink works).
+
+### Notes for agents other than Claude Code
+
+- **Arguments:** the skills use Claude Code's `$ARGUMENTS` placeholder for what follows the command. In other agents, name the ticker in your request ("run the dcf skill for MSFT") and the agent uses that.
+- **Commands in this README** are written as Claude Code slash commands (`/dcf AAPL`). In other agents, ask for the skill by name.
+- **Shared references:** skills read files such as `../data-access.md` relative to their own folder, so keep `.claude/skills/` together as one directory when you copy or link it.
 
 ## Available Commands
 
-Run `/setup` first: it walks through authentication and verifies the connection.
+In Claude Code, run `/setup` first: it walks through authentication and verifies the connection. In other agents, ask for a skill by name (see Quick Start).
 
 ### Building Block Skills (HTML Reports)
 
@@ -98,17 +161,17 @@ These work on a model you already built. Workbook, tabs, task and ticker are det
 | `/port-replicate-model` | Replicate a model/template for a new company, linked to your data tab | `/port-replicate-model HGV` | `reports/{name}_port_{date}.xlsx` |
 | `/fix-debug-audit` | Audit a model, localize a balance break, reconcile a restatement, or apply a targeted edit | `/fix-debug-audit Model!B10:M80 fix it` | Findings + `reports/{name}_audit_{date}.xlsx` when fixing |
 
-All reports are saved to the `reports/` directory. You can also just ask Claude anything about a company — the commands are shortcuts for common workflows.
+All reports are saved to the `reports/` directory. You can also just ask your agent anything about a company — the skills are shortcuts for common workflows.
 
 ## Plugin
 
-The skills are also distributed as a standalone **Claude Code plugin** that works in any project with no Python infrastructure, just a Daloopa account. Install it from the Claude Code marketplace. (`scripts/sync_plugin.sh` is a maintainer tool for building the plugin from this repo; you do not need it to use the toolkit.)
+The skills are also distributed as standalone plugins for Claude Code and Codex that work in any project with no Python infrastructure, just a Daloopa account. (`scripts/sync_plugin.sh` is a maintainer tool for building the plugins from this repo; you do not need it to use the toolkit.)
 
 ## Data Access
 
-### MCP Server (Default — Interactive with Claude Code)
+### MCP Server (Default — Interactive with Your Agent)
 
-Two MCP servers are pre-configured in `.mcp.json`:
+Two MCP servers are used. They are pre-configured for Claude Code in `.mcp.json`; for other agents, add them as shown in Quick Start:
 
 | Server | URL | Purpose |
 |--------|-----|---------|
@@ -130,7 +193,7 @@ The **data server** provides these tools:
 
 By default, authentication is via OAuth — a browser window opens on your first tool call. No API keys needed.
 
-If you prefer API key auth for the MCP server (e.g., headless environments), update `.mcp.json`:
+If you prefer API key auth for the MCP server (e.g., headless environments), send your key as an `x-api-key` header. In Claude Code, update `.mcp.json`:
 
 ```json
 {
@@ -150,10 +213,7 @@ If you prefer API key auth for the MCP server (e.g., headless environments), upd
 }
 ```
 
-Then add your key to `.env`:
-```
-DALOOPA_API_KEY=your_api_key_here
-```
+Then export the key in the shell you start the agent from (`export DALOOPA_API_KEY=...`). In Codex, use `http_headers` or `env_http_headers` under `[mcp_servers.daloopa]` in `config.toml`; other agents take headers in their MCP configuration.
 
 ### Direct REST API (Programmatic — Python Scripts)
 
@@ -188,7 +248,7 @@ python3 recipes/document_search.py "AI revenue" --companies AAPL MSFT
 python3 recipes/export_csv.py AAPL
 ```
 
-The Claude Code skills auto-detect which access method is available and use whichever is configured. See `.claude/skills/data-access.md` for details.
+The skills auto-detect which access method is available and use whichever is configured. See `.claude/skills/data-access.md` for details.
 
 Full API docs: [docs.daloopa.com](https://docs.daloopa.com)
 
@@ -196,7 +256,7 @@ Full API docs: [docs.daloopa.com](https://docs.daloopa.com)
 
 ```
 ├── .claude/
-│   └── skills/                # Claude Code skill definitions
+│   └── skills/                # Skill definitions (Agent Skills format, SKILL.md per folder)
 │       ├── data-access.md     # Shared data access reference
 │       ├── design-system.md   # Formatting and styling conventions
 │       ├── report-template.html # HTML/CSS template for every HTML report
@@ -279,10 +339,10 @@ Full API docs: [docs.daloopa.com](https://docs.daloopa.com)
 ├── reports/                   # Generated reports (gitignored)
 │   ├── .charts/               # Generated charts
 │   └── .tmp/                  # Context JSON files
-├── .mcp.json                  # MCP server config
+├── .mcp.json                  # MCP server config (Claude Code)
 ├── .env.example               # API key template
 ├── requirements.txt           # Python dependencies
-├── CLAUDE.md                  # AI assistant instructions
+├── CLAUDE.md                  # Agent project instructions (link as AGENTS.md for Codex and others)
 └── README.md
 ```
 
