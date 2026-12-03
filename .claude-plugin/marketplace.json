@@ -1,0 +1,17 @@
+{
+  "name": "daloopa",
+  "owner": {
+    "name": "Daloopa",
+    "url": "https://daloopa.com"
+  },
+  "metadata": {
+    "description": "Daloopa's Claude Code plugins for investment professionals."
+  },
+  "plugins": [
+    {
+      "name": "daloopa-investing",
+      "source": "./",
+      "description": "Equity research and investment banking skills powered by Daloopa financial data."
+    }
+  ]
+}

@@ -4,6 +4,27 @@ A ready-to-go financial analysis toolkit that connects Claude Code to [Daloopa's
 
 Produces investment deliverables: **Research Notes (.html)**, **Excel Models (.xlsx)**, **HTML Reports**, and **Pitch Decks (.pdf)**.
 
+## Install (one command)
+
+Inside Claude Code, run:
+
+```
+/plugin install daloopa-investing --marketplace daloopa/investing2
+```
+
+This installs every skill in this repo plus the Daloopa MCP servers. There is nothing to clone and no API key to set up: the first time a skill calls Daloopa, a browser window opens so you can log in. Then run any skill, for example `/dcf AAPL`. Reports are saved to `reports/` in whatever folder you started Claude Code in.
+
+On Claude Code versions older than 2.1.275, use two steps instead:
+
+```
+/plugin marketplace add daloopa/investing2
+/plugin install daloopa-investing@daloopa
+```
+
+**Updating:** run `/plugin marketplace update daloopa`, then `/plugin update daloopa-investing@daloopa`. **Removing:** run `/plugin uninstall daloopa-investing@daloopa`.
+
+**When to clone instead:** the skills that build Excel models, PDF decks or Word documents (`/build-model`, `/comp-sheet`, `/initiate`, `/ib-deck`, `/research-note`, `/update`, `/lbo`, `/merger-model`) use the Python scripts in `infra/`, which expect to run from inside this repo. If you need those outputs, follow the [Quick Start](#quick-start) below. All HTML report skills work fully from the plugin.
+
 ## Prerequisites
 
 - **Claude Code** — Install with `npm install -g @anthropic-ai/claude-code`
@@ -14,7 +35,7 @@ Produces investment deliverables: **Research Notes (.html)**, **Excel Models (.x
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/daloopa/investing.git && cd investing
+git clone https://github.com/daloopa/investing2.git && cd investing2
 
 # 2. Install Python dependencies
 pip3 install -r requirements.txt
