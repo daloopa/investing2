@@ -1,0 +1,14 @@
+{
+  "name": "daloopa-investing",
+  "description": "Equity research and investment banking skills for Claude Code, powered by Daloopa financial data: earnings reviews, DCF, comps, LBO, merger models, pitch decks and more.",
+  "author": {
+    "name": "Daloopa",
+    "url": "https://daloopa.com"
+  },
+  "homepage": "https://github.com/daloopa/investing2",
+  "repository": "https://github.com/daloopa/investing2",
+  "license": "Apache-2.0",
+  "keywords": ["finance", "equity-research", "investment-banking", "valuation", "daloopa"],
+  "skills": "./.claude/skills/",
+  "mcpServers": "./.mcp.json"
+}
