@@ -6839,7 +6839,7 @@ def screen(tickers: str, criteria: str = "") -> str:
 Run an idea-generation screen across a universe of companies for long and short candidates.
 
 - **Universe argument:** {tickers}
-- **Criteria argument:** {criteria or "none given — use any criteria written into the universe argument; if there are none, run the default screens in Step 6"}
+- **Criteria argument:** {criteria} (if blank: none given — use any criteria written into the universe argument; if there are none, run the default screens in Step 6)
 
 `/inflection` finds what is changing inside one company. This analysis runs the same test across many companies and ranks them, so the analyst knows which three or four names deserve a full day of work. It is a filter: its output is a short list with reasons, and every candidate still needs the follow-up prompt named beside it.
 
@@ -7303,8 +7303,8 @@ def bom(ticker: str, product: str = "", teardown_data: str = "") -> str:
 Build an interactive bill-of-materials (BOM) dashboard for {ticker}: one physical product broken into its components, mapping suppliers, estimated unit costs, share of BOM and gross margin sensitivity, with an exploded view.
 
 - Ticker: {ticker}
-- Product: {product or 'not given — choose it per Step 2 and state which product you picked and why'}
-- Teardown data supplied by the user: {teardown_data or 'none passed as an argument — use any component cost table the user uploaded or pasted in this conversation; otherwise research costs per Step 4'}
+- Product: {product} (if blank: not given — choose it per Step 2 and state which product you picked and why)
+- Teardown data supplied by the user: {teardown_data} (if blank: none passed as an argument — use any component cost table the user uploaded or pasted in this conversation; otherwise research costs per Step 4)
 
 This analysis breaks one physical product (an iPhone 17 Pro, a Model Y, a PlayStation 5) into its components: who supplies each, what it is estimated to cost per unit, how much of the BOM it is, and how a change in that cost flows to the company's gross margin and EPS. `/supply-chain` maps company-to-company relationships; this analysis is product-level.
 
@@ -7928,7 +7928,7 @@ def thesis_tracker(ticker: str, thesis: str = "") -> str:
     return f"""\
 Define or score the investment thesis for {ticker}: turn it into testable pillars and score it against reported KPIs each quarter.
 
-User's thesis text: {thesis or "not given — see Step 2 for what to do (score an uploaded thesis file, or draft one from the data)"}
+User's thesis text: {thesis} (if blank: not given — see Step 2 for what to do (score an uploaded thesis file, or draft one from the data))
 
 A thesis is only useful if it can be proven wrong. This analysis turns a thesis into 3-6 pillars, each tied to specific reported series with a confirm threshold and a break threshold set in advance. Each quarter it scores the pillars against the numbers and appends the result to a permanent log. The thresholds are written down before the results arrive, so the thesis cannot be quietly reinterpreted afterward.
 
@@ -8161,7 +8161,7 @@ def knowledge_base(topic: str, mode: str = "build") -> str:
 Build or refresh a persistent markdown knowledge base (memory library) for: {topic}
 
 - Topic: {topic}
-- Mode requested: {mode or 'build'}
+- Mode requested: {mode} (if blank: "build")
 
 This analysis creates a **memory substrate**: a set of small, cross-linked markdown files that capture what is durably true about a topic, so that later sessions (and other Daloopa prompts and skills) start from accumulated understanding instead of from zero. It is not a report. Reports answer one question once; a knowledge base is reference material that is read many times and updated in place.
 
