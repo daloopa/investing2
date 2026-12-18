@@ -6,7 +6,7 @@
 #                              no argument-hint frontmatter, no $ARGUMENTS placeholder;
 #                              per-skill agents/openai.yaml files are left untouched)
 # Phase 1: Copy building block skills + shared reference files
-# Phase 2: Transform 7 deliverable skills via claude -p (adapt infra → plugin-compatible)
+# Phase 2: Transform 5 deliverable skills via claude -p (adapt infra → plugin-compatible)
 # Run from the project root: bash scripts/sync_plugin.sh
 
 set -e
@@ -38,6 +38,8 @@ derive_codex_variant() {
         -e "s/specified by the user: \$ARGUMENTS/named in the user's request. If no ticker or company is provided, ask for one before proceeding./" \
         -e "s/\$ARGUMENTS/the ticker(s) named in the user's request/" \
         "$src" > "$dst"
+    # Skills whose argument is not a single ticker need hand-written wording.
+    python3 "$PROJECT_DIR/scripts/codex_fixups.py" "$(basename "$(dirname "$dst")")" "$dst"
 }
 
 # Adapt a Phase 2 DELIVERABLE skill for Codex via claude -p. Input is the freshly
@@ -50,11 +52,15 @@ adapt_codex_deliverable() {
     local src="$CLAUDE_PLUGIN_DIR/skills/$skill_name/SKILL.md"
     local dst="$CODEX_PLUGIN_DIR/skills/$skill_name/SKILL.md"
 
-    local codex_prompt="Adapt the following Claude Code plugin SKILL.md for the Codex plugin. Apply ONLY these changes and preserve everything else verbatim:
-1. Remove the 'argument-hint:' line from the YAML frontmatter.
-2. Replace \$ARGUMENTS phrasing: 'for the company specified by the user: \$ARGUMENTS' becomes 'for the company named in the user's request. If no ticker or company is provided, ask for one before proceeding.' (adapt grammar to the sentence).
-3. Codex/ChatGPT cannot render Claude React artifacts. Replace any React artifact / SheetJS in-browser generation instructions with: generate the file directly using bundled spreadsheet tooling or Python (openpyxl) when available, saving outputs to reports/ (e.g., reports/{TICKER}_model.xlsx) instead of triggering browser downloads.
-4. Keep HTML deliverables as direct HTML output presented in the response (no artifact language).
+    local codex_prompt="Adapt the following Claude Code plugin SKILL.md for the Codex plugin. Apply ONLY these changes and reproduce every other sentence, table, formula and check character for character:
+1. Remove the 'argument-hint:' line from the YAML frontmatter. Also remove any mention of a React artifact or SheetJS from the frontmatter description.
+2. Replace \$ARGUMENTS phrasing: 'for the company specified by the user: \$ARGUMENTS' becomes 'for the company named in the user's request. If no ticker or company is provided, ask for one before proceeding.' (adapt grammar to the sentence). Where the text parses arguments by position ('first word of the arguments', 'free text after the ticker'), say the same thing about the user's request instead. Rewrite typed examples and next-step suggestions such as '/skill-name HGV' as plain-language requests ('Replicate my model for HGV').
+3. Codex/ChatGPT cannot render Claude React artifacts. Replace any React artifact / SheetJS in-browser generation with: write a Python script (openpyxl) that builds the .xlsx and saves it under reports/. If no spreadsheet library can run, say so and give the data and the source list in the response instead (for a skill whose main output is a change list, say the change list is the deliverable).
+4. Output file names. A workbook this skill builds from scratch keeps the file name the SKILL.md already gives it (for example {TICKER}_model.xlsx for build-model, {TICKERS}_comp_sheet.xlsx for comp-sheet), saved in reports/. Never invent a different default name. A skill that edits the user's own workbook saves a new copy named after the input file with a dated suffix (reports/{stem}_port_{YYYYMMDD}{ext} or reports/{stem}_audit_{YYYYMMDD}{ext}, keeping the input's own .xlsx or .xlsm extension) and never writes to the input file's path.
+5. Where the Claude text says the workbook is 'uploaded or attached', say 'uploaded, attached, or given as a file path'. A file picker is not needed: the script opens the path.
+6. Replace any warning that SheetJS drops formatting with this label and sentence, used identically wherever such a warning appears: label the file 'Generated copy: check charts, pivots and images'. openpyxl keeps cell values, formulas, fonts, fills and number formats, but drops charts, images and pivot tables, drops VBA unless the file is opened with keep_vba=True, and saves formulas without calculated values, so the user opens the file in Excel to recalculate. For the same reason, verify formula rows against values computed in the script rather than by reading the saved file back.
+7. HTML deliverables are written to reports/ as files, exactly as the text already says. Do not change them to 'presented in the response'.
+8. Do not add any sentence the changes above do not require.
 
 ## SKILL.md to adapt
 
@@ -73,7 +79,7 @@ Return ONLY the adapted SKILL.md, starting with YAML frontmatter. No explanation
         PHASE2_WARNINGS=$((PHASE2_WARNINGS + 1))
         return 0
     fi
-    if echo "$codex_output" | grep -q "React artifact\|SheetJS\|\$ARGUMENTS"; then
+    if echo "$codex_output" | grep -q "React artifact\|SheetJS\|\$ARGUMENTS\|presented directly in the response"; then
         echo "  ⚠ $skill_name — codex adaptation still contains Claude-specific content; existing codex file left untouched"
         PHASE2_WARNINGS=$((PHASE2_WARNINGS + 1))
         return 0
@@ -105,7 +111,7 @@ PHASE2_WARNINGS=0
 echo "Phase 1: Copying shared building block skills..."
 echo ""
 
-SHARED_SKILLS="tearsheet earnings-review earnings-prep earnings-flash bull-bear guidance-tracker industry inflection capital-allocation dcf comps precedent-transactions supply-chain unit-economics working-capital activism bom buyer-universe call-diff credit expert-synthesis football-field forensic knowledge-base lbo merger-model profile read-across reverse-dcf screen sotp thesis-tracker"
+SHARED_SKILLS="tearsheet earnings-review earnings-prep earnings-flash bull-bear guidance-tracker industry inflection capital-allocation dcf comps precedent-transactions supply-chain unit-economics working-capital activism bom buyer-universe call-diff credit expert-synthesis football-field forensic knowledge-base lbo merger-model profile read-across reverse-dcf screen sotp thesis-tracker research-note ib-deck"
 
 for skill in $SHARED_SKILLS; do
     src="$PROJECT_DIR/.claude/skills/$skill/SKILL.md"
@@ -167,6 +173,18 @@ sync_data_access "$CLAUDE_PLUGIN_DIR/skills/data-access.md" \
     "**If MCP is not available**, tell the user to verify their Daloopa MCP connection by running \`/daloopa:setup\`."
 sync_data_access "$CODEX_PLUGIN_DIR/skills/data-access.md" \
     "**If MCP is not available**, tell the user to run the setup skill or verify that the Daloopa MCP servers are enabled."
+# Codex and ChatGPT have no typed /name form, so next-step suggestions are phrased as requests.
+python3 - "$CODEX_PLUGIN_DIR/skills/data-access.md" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+anchor = "## Section 7: Skill Map — Reuse and Next Steps\n"
+note = ("\nSkills are referred to as `/name` in these files. When suggesting a next step to the user, "
+        "phrase it as a request they can type (for example \"Run a reverse DCF on AAPL\").\n")
+if t.count(anchor) != 1:
+    sys.exit("data-access.md: Section 7 heading not found")
+open(p, "w").write(t.replace(anchor, anchor + note))
+PY
 echo "  ✓ data-access.md (claude + codex, plugin fallback wording)"
 
 echo ""
@@ -268,65 +286,32 @@ Return ONLY the transformed SKILL.md, starting with YAML frontmatter. No explana
     return 0
 }
 
-# --- research-note ---
-transform_skill "research-note" \
-    "This skill originally outputs a .docx Word document via docx_renderer.py with a Word template.
-In the plugin version:
-- Replace the .docx rendering step with a styled HTML report using the HTML Report Template from design-system.md (full CSS inlined, zero dependencies). Never output raw markdown — the design system explicitly forbids it.
-- Remove all references to templates/research_note.docx.
-- Remove file-save steps (reports/ directory). Present the HTML report directly in the response.
-- Keep all analytical phases, data gathering, and qualitative sections intact." || true
+# research-note and ib-deck are copied in Phase 1: since the December overhaul both
+# write HTML natively and mark every infra step "project repo only", so they need
+# no rewrite. Rewriting them invented methods and merged conflicting stylesheets.
 
 # --- build-model ---
 transform_skill "build-model" \
     "This skill originally outputs an .xlsx Excel model via excel_builder.py.
 In the plugin version:
-- Replace the Excel rendering step with a React artifact that uses SheetJS (xlsx library) to build and download the .xlsx file directly in the user's browser.
-- Preserve the exact same tab structure (Income Statement, Balance Sheet, Cash Flow, Segments, KPIs, Projections, DCF, Summary).
-- Replace projection_engine.py usage with inline methodology — the LLM does the math directly.
-- Replace chart_generator.py usage with well-formatted data tables.
-- Remove file-save steps (reports/ directory)." || true
+- Replace the Excel rendering step (Phase 7) with a React artifact that uses SheetJS (xlsx library) to build and download the .xlsx file directly in the user's browser. The context shape in the source becomes the shape of the data object the artifact embeds; keep its keys, units and rules.
+- Preserve the exact same tab structure.
+- Phase 4: drop the optional projection_engine.py sentence but KEEP the pointer to the table in /research-note Phase G for the revenue guidance check, the decay formula and the lines that must be recomputed (net income, EPS, FCF). Do not write a projection method of your own.
+- Sentences describing what the builder fills in for rows you do not supply have no equivalent: every row shown must be supplied. Say that and nothing more.
+- Run the Phase 6 checks in a script on the assembled data BEFORE building the artifact, as the source does.
+- SheetJS writes no cell fills: do not describe yellow or coloured cells; call them the assumption cells.
+- Phase 4 pointer wording: 'Follow the table in /research-note Phase G, applying its rows to your own projected lines'.
+- The closing pointer to /fix-debug-audit stays, without the note about file-name auto-detection (the plugin version reads the workbook the user attaches)." || true
 
 # --- comp-sheet ---
 transform_skill "comp-sheet" \
     "This skill originally outputs a multi-company comp sheet .xlsx via comp_builder.py.
 In the plugin version:
-- Replace the comp_builder.py rendering step with a React artifact that uses SheetJS (xlsx library) to build and download the .xlsx file directly in the user's browser.
+- Replace the comp_builder.py rendering step with a React artifact that uses SheetJS (xlsx library) to build and download the .xlsx file directly in the user's browser. The context shape in the source becomes the data object the artifact embeds.
 - Preserve the exact same 8-tab structure.
-- Remove file-save steps (reports/ directory)." || true
-
-# --- ib-deck ---
-# Copy reference files to both plugins, then transform with references as context
-IB_REF_SRC="$PROJECT_DIR/.claude/skills/ib-deck/references"
-if [ -d "$IB_REF_SRC" ]; then
-    for plugin_dir in "$CLAUDE_PLUGIN_DIR" "$CODEX_PLUGIN_DIR"; do
-        mkdir -p "$plugin_dir/skills/ib-deck/references"
-        cp "$IB_REF_SRC"/*.md "$plugin_dir/skills/ib-deck/references/" 2>/dev/null || true
-    done
-    echo "  ✓ ib-deck/references/ copied (claude + codex)"
-fi
-
-# Build reference context for ib-deck
-IB_CONTEXT=""
-for ref_file in "$IB_REF_SRC"/*.md; do
-    if [ -f "$ref_file" ]; then
-        ref_name=$(basename "$ref_file")
-        IB_CONTEXT="${IB_CONTEXT}### $ref_name
-$(cat "$ref_file")
-
-"
-    fi
-done
-
-transform_skill "ib-deck" \
-    "This skill originally outputs an HTML pitch deck and then renders it to PDF via deck_renderer.py.
-In the plugin version:
-- The HTML deck IS the final deliverable. Remove the PDF rendering step entirely.
-- Instruct the user to open the HTML in a browser and print to PDF if they need a PDF.
-- Keep the reference files (references/slide-templates.md, references/financial-components.md, references/ib-advisory-patterns.md) — they are copied alongside the skill.
-- Keep all 14 slide types and analytical depth intact.
-- Remove file-save steps (reports/ directory). Present the HTML directly." \
-    "$IB_CONTEXT" || true
+- Keep the checks where the source runs them: in a script on the data, before anything is delivered. Do not move them into the artifact and do not describe artifact UI behavior (disabled buttons, previews, row counts).
+- Sentences that describe a limitation of comp_builder.py itself (a column it leaves empty) do not apply to the artifact: remove them rather than keeping the limitation.
+- Keep saving the data object with each company's sources to reports/.tmp/{TICKERS}_comp_context.json: it is the citation record." || true
 
 # --- initiate ---
 # Include research-note and build-model SKILL.md as context so initiate can reference the adapted sub-workflows
@@ -344,11 +329,11 @@ done
 transform_skill "initiate" \
     "This skill originally orchestrates both research-note (.docx) and build-model (.xlsx) from a single data pass.
 In the plugin version:
-- The research note output becomes a styled HTML report using the HTML Report Template from design-system.md (full CSS inlined, zero dependencies). Never output raw markdown — the design system explicitly forbids it.
-- The Excel model output becomes a React artifact with SheetJS (matching the transformed build-model skill).
-- Remove all context JSON serialization to reports/.tmp/ — no filesystem persistence.
-- Remove file-save steps (reports/ directory).
-- The transformed versions of research-note and build-model are provided below as reference for how those sub-workflows now work in the plugin." \
+- The research note is unchanged: /research-note already writes HTML and is distributed as it is.
+- The Excel model output becomes a React artifact with SheetJS (matching the transformed build-model skill). Change only the sentences that name the workbook file, the model context JSON or infra/excel_builder.py.
+- Keep "with one script" and "assert in the script": the single script over one saved pull is what stops the note and the model drifting apart.
+- Keep every pointer to /research-note and /build-model phases exactly as written, including Phase G. Do not mention a projected balance-sheet path: build-model has only one.
+- The plugin versions of research-note and build-model are provided below as reference." \
     "$INITIATE_CONTEXT" || true
 
 # --- port-replicate-model / fix-debug-audit (workbook-edit skills) ---
@@ -365,9 +350,9 @@ WORKBOOK_EDIT_INSTRUCTIONS="This skill edits a workbook the user already built, 
 In the plugin version:
 - Replace workbook detection ('newest .xlsx in reports/') with: the workbook the user uploaded or attached; ask for it if none.
 - Replace 'tabs', 'read' and 'refs' with reading the uploaded workbook in code: per cell, formula vs typed value, formula text, last calculated value, number format, font, fill, hyperlink (a daloopa.com/src/{id} link carries the fundamental ID).
-- Replace 'apply' with the primary output: a change list table (Cell | Current | New | Reason) the user applies in Excel, which keeps their formatting. Then offer an optional React artifact with SheetJS that applies the change list and downloads the .xlsx, labelled prominently 'Values/formulas only — formatting lost' (SheetJS drops cell styles when it rewrites a file). Never present the SheetJS file as the main output.
+- Replace 'apply' with the primary output: a change list table (Cell | Current | New | Link | Reason; Link carries the daloopa.com/src/{id} citation for any cell that takes a Daloopa value; the cell gets or keeps a hyperlink only where the skill's own rule says so) the user applies in Excel, which keeps their formatting. Then offer an optional React artifact with SheetJS that has a file picker for the user's workbook (an artifact cannot read a chat upload), applies the change list and downloads the .xlsx, labelled prominently 'Values/formulas only — formatting lost' (SheetJS drops cell styles, and charts, pivots and external links may not survive, when it rewrites a file; attach any such warning to this artifact, not to the change list). Never present the SheetJS file as the main output.
 - Replace 'recalc' by keeping the step that recomputes every affected check from the workbook's values and states its expected value; the user confirms it in Excel.
-- Keep every analytical step, the Daloopa MCP calls, the announce line, and the approval pauses intact.
+- Keep every analytical step, the Daloopa MCP calls, the announce line, and the approval pauses intact. Keep format rules that apply to a person in Excel as much as to a script (never copy a neighbour's whole format). Do not add a sentence about MCP being unavailable. Report-only mode lists suggested changes in prose with no change list table; say so consistently.
 - Keep the references to modeling-conventions.md and fix-debug-audit/references/model-checks.md — they are copied alongside the skill.
 - Remove file-save steps (reports/ directory)."
 
@@ -391,8 +376,8 @@ echo ""
 echo "═══════════════════════════════════════════════"
 echo "Sync complete."
 echo ""
-echo "Phase 1: 32 building block skills + shared reference files copied"
-echo "Phase 2: 7 deliverable skills transformed ($PHASE2_FAILURES failures, $PHASE2_WARNINGS warnings)"
+echo "Phase 1: 34 skills + shared reference files copied"
+echo "Phase 2: 5 deliverable skills transformed ($PHASE2_FAILURES failures, $PHASE2_WARNINGS warnings)"
 echo ""
 
 if [ $PHASE2_FAILURES -gt 0 ]; then
