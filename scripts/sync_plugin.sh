@@ -5,7 +5,7 @@
 #   ../daloopa-plugin-codex  — Codex plugin (derived from the Claude version:
 #                              no argument-hint frontmatter, no $ARGUMENTS placeholder;
 #                              per-skill agents/openai.yaml files are left untouched)
-# Phase 1: Copy building block skills + design-system.md
+# Phase 1: Copy building block skills + shared reference files
 # Phase 2: Transform 7 deliverable skills via claude -p (adapt infra → plugin-compatible)
 # Run from the project root: bash scripts/sync_plugin.sh
 
@@ -105,7 +105,7 @@ PHASE2_WARNINGS=0
 echo "Phase 1: Copying shared building block skills..."
 echo ""
 
-SHARED_SKILLS="tearsheet earnings-review earnings-prep earnings-flash bull-bear guidance-tracker industry inflection capital-allocation dcf comps precedent-transactions supply-chain unit-economics working-capital"
+SHARED_SKILLS="tearsheet earnings-review earnings-prep earnings-flash bull-bear guidance-tracker industry inflection capital-allocation dcf comps precedent-transactions supply-chain unit-economics working-capital activism bom buyer-universe call-diff credit expert-synthesis football-field forensic knowledge-base lbo merger-model profile read-across reverse-dcf screen sotp thesis-tracker"
 
 for skill in $SHARED_SKILLS; do
     src="$PROJECT_DIR/.claude/skills/$skill/SKILL.md"
@@ -114,6 +114,13 @@ for skill in $SHARED_SKILLS; do
         mkdir -p "$(dirname "$dst")"
         cp "$src" "$dst"
         derive_codex_variant "$dst" "$CODEX_PLUGIN_DIR/skills/$skill/SKILL.md"
+        # Per-skill reference files (e.g. bom/references, supply-chain/references)
+        if [ -d "$PROJECT_DIR/.claude/skills/$skill/references" ]; then
+            for plugin_dir in "$CLAUDE_PLUGIN_DIR" "$CODEX_PLUGIN_DIR"; do
+                mkdir -p "$plugin_dir/skills/$skill/references"
+                cp "$PROJECT_DIR/.claude/skills/$skill/references/"* "$plugin_dir/skills/$skill/references/"
+            done
+        fi
         echo "  ✓ $skill (claude + codex)"
     else
         echo "  ✗ $skill — source not found"
@@ -139,6 +146,28 @@ echo "  ✓ metrics-definitions.md (claude + codex)"
 cp "$PROJECT_DIR/.claude/skills/earnings-methods.md" "$CLAUDE_PLUGIN_DIR/skills/earnings-methods.md"
 cp "$PROJECT_DIR/.claude/skills/earnings-methods.md" "$CODEX_PLUGIN_DIR/skills/earnings-methods.md"
 echo "  ✓ earnings-methods.md (claude + codex)"
+
+# data-access.md: skills cite it by section number, so the plugins carry the full
+# file. Only the "MCP is not available" fallback differs: the project repo falls
+# back to recipe scripts, the plugins point at their setup skill.
+sync_data_access() {
+    local dst="$1"
+    local fallback="$2"
+    FALLBACK="$fallback" python3 - "$PROJECT_DIR/.claude/skills/data-access.md" "$dst" <<'PY'
+import os, re, sys
+src, dst = sys.argv[1], sys.argv[2]
+text = open(src).read()
+new, n = re.subn(r"\*\*If MCP is not available\*\*,[^\n]*", os.environ["FALLBACK"], text)
+if n != 1:
+    sys.exit("data-access.md: expected exactly one 'If MCP is not available' paragraph, found %d" % n)
+open(dst, "w").write(new)
+PY
+}
+sync_data_access "$CLAUDE_PLUGIN_DIR/skills/data-access.md" \
+    "**If MCP is not available**, tell the user to verify their Daloopa MCP connection by running \`/daloopa:setup\`."
+sync_data_access "$CODEX_PLUGIN_DIR/skills/data-access.md" \
+    "**If MCP is not available**, tell the user to run the setup skill or verify that the Daloopa MCP servers are enabled."
+echo "  ✓ data-access.md (claude + codex, plugin fallback wording)"
 
 echo ""
 
@@ -362,7 +391,7 @@ echo ""
 echo "═══════════════════════════════════════════════"
 echo "Sync complete."
 echo ""
-echo "Phase 1: 15 building block skills + design-system.md copied"
+echo "Phase 1: 32 building block skills + shared reference files copied"
 echo "Phase 2: 7 deliverable skills transformed ($PHASE2_FAILURES failures, $PHASE2_WARNINGS warnings)"
 echo ""
 
@@ -376,8 +405,6 @@ fi
 
 echo ""
 echo "Files NOT synced (maintained separately in EACH plugin repo):"
-echo "  - skills/data-access.md (plugin versions are simplified — apply shared policy"
-echo "    changes like Source Quality rules to both copies manually)"
 echo "  - skills/setup/SKILL.md (plugin-specific)"
 echo "  - skills/*/agents/openai.yaml (codex-specific, never overwritten)"
 echo "  - .claude-plugin/plugin.json"
