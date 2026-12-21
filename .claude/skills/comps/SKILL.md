@@ -1,6 +1,6 @@
 ---
 name: comps
-description: Trading comparables analysis with peer multiples and implied valuation
+description: "Trading comparables analysis: peer multiples (EV/EBITDA, P/E, EV/Sales) and the valuation range they imply for a target company. Use when asked to value a company on peer multiples or to see how it trades against peers. Don't use for an Excel comp workbook (comp-sheet), an operating comparison across an industry without a valuation (industry), M&A deal multiples (precedent-transactions), or definitions of valuation multiples."
 argument-hint: TICKER
 ---
 

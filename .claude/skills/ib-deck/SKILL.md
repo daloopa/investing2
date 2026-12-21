@@ -1,6 +1,6 @@
 ---
 name: ib-deck
-description: Generate an institutional-grade investment banking pitch deck (HTML → PDF)
+description: "Generate an investment banking pitch deck for a company as a self-contained HTML deck, with PDF where a renderer is available. Use when asked for a pitch deck, pitch book or banker presentation of several slides. Don't use for one profile slide per company (profile), a one-page overview (tearsheet), or a written research report (research-note)."
 argument-hint: TICKER [--category ib-advisory|activist-ls]
 ---
 

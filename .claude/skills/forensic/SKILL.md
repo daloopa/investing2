@@ -1,6 +1,6 @@
 ---
 name: forensic
-description: Forensic accounting review — non-GAAP bridge, accruals, cash conversion, revenue quality, and red-flag screen
+description: "Forensic accounting review of a public company: non-GAAP bridge, accruals, cash conversion, revenue quality and a red-flag screen. Use when asked about earnings quality, aggressive accounting or accounting red flags. Don't use for auditing a spreadsheet model (fix-debug-audit), debt and liquidity analysis (credit), or the cash conversion cycle on its own (working-capital)."
 argument-hint: TICKER
 ---
 

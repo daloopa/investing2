@@ -1,6 +1,6 @@
 ---
 name: bom
-description: Interactive product bill-of-materials dashboard with an exploded view, mapping components, suppliers, unit costs, and gross margin sensitivity
+description: "Interactive product bill-of-materials dashboard with an exploded view, mapping components, suppliers, unit costs and gross margin sensitivity. Use when asked to break down what a specific hardware product costs to build and who supplies it. Don't use for a company-wide supplier and customer map (supply-chain), per-unit economics of a service or software business (unit-economics), or general margin questions."
 argument-hint: TICKER [PRODUCT] [teardown data: pasted table or file path]
 ---
 

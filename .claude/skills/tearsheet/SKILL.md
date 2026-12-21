@@ -1,6 +1,6 @@
 ---
 name: tearsheet
-description: Quick one-page company overview and snapshot
+description: "Quick one-page company overview with key financials, KPIs, recent trends and valuation snapshot from Daloopa data. Use when asked for a tearsheet, snapshot or quick overview of one company. Don't use for a full report (research-note), a slide-format profile (profile), a quarter deep dive (earnings-review), or a single data lookup."
 argument-hint: TICKER
 ---
 

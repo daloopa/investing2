@@ -1,6 +1,6 @@
 ---
 name: fix-debug-audit
-description: Diagnose and fix an existing model — balance breaks, audits, restatements, targeted edits
+description: "Diagnose and fix an existing Excel financial model: balance sheet breaks, formula audits, restatements and targeted edits. Use when the user supplies a workbook and asks to debug, audit, check or correct it. Don't use for building a new model (build-model), copying a template to another company (port-replicate-model), or accounting-quality analysis of a company (forensic)."
 argument-hint: "[RANGE] [instructions]"
 ---
 

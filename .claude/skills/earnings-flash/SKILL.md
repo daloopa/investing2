@@ -1,6 +1,6 @@
 ---
 name: earnings-flash
-description: Rapid first-read earnings flash for a given company
+description: "Rapid first-read flash on a quarter that has just been reported: headline results against expectations and guidance, what moved, and what to ask. Use when asked for a quick take within hours of a print. Don't use for preparation before the company reports (earnings-prep), the full post-quarter deep dive (earnings-review), or a one-page company overview (tearsheet)."
 argument-hint: TICKER
 ---
 

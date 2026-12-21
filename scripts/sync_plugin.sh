@@ -172,7 +172,7 @@ PY
 sync_data_access "$CLAUDE_PLUGIN_DIR/skills/data-access.md" \
     "**If MCP is not available**, tell the user to verify their Daloopa MCP connection by running \`/daloopa:setup\`."
 sync_data_access "$CODEX_PLUGIN_DIR/skills/data-access.md" \
-    "**If MCP is not available**, tell the user to run the setup skill or verify that the Daloopa MCP servers are enabled."
+    "**If MCP is not available**, tell the user to run the setup skill or verify that the Daloopa MCP server is enabled."
 # Codex and ChatGPT have no typed /name form, so next-step suggestions are phrased as requests.
 python3 - "$CODEX_PLUGIN_DIR/skills/data-access.md" <<'PY'
 import sys
@@ -367,6 +367,12 @@ transform_skill "fix-debug-audit" "$WORKBOOK_EDIT_INSTRUCTIONS" "$MODELING_CONTE
 echo ""
 echo "  ⊘ update — SKIPPED (requires prior filesystem state from /initiate;"
 echo "    not feasible in a stateless plugin context)"
+
+echo ""
+
+# Descriptions and plugin-only wording, applied last so the Phase 2 rewrite cannot undo them.
+python3 "$PROJECT_DIR/scripts/plugin_fixups.py" "$PROJECT_DIR" "$CLAUDE_PLUGIN_DIR"
+python3 "$PROJECT_DIR/scripts/plugin_fixups.py" "$PROJECT_DIR" "$CODEX_PLUGIN_DIR"
 
 echo ""
 

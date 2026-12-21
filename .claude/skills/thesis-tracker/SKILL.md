@@ -1,6 +1,6 @@
 ---
 name: thesis-tracker
-description: Define an investment thesis as testable pillars and score it against reported KPIs each quarter
+description: "Define an investment thesis as testable pillars and score it against reported KPIs each quarter. Use when asked to track, test or update a thesis on a position over time. Don't use for building scenarios from scratch (bull-bear), guidance accuracy (guidance-tracker), or a full quarter analysis (earnings-review)."
 argument-hint: TICKER [thesis text]
 ---
 

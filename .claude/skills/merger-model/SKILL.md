@@ -1,6 +1,6 @@
 ---
 name: merger-model
-description: Build a full merger model (accretion/dilution) for two public companies with pro forma financials
+description: "Build a merger model for two public companies: pro forma financials, synergies, financing mix and accretion/dilution. Use when asked to model one named company acquiring another. Don't use for a sponsor buyout (lbo), finding who might buy a company (buyer-universe), or historical deal multiples (precedent-transactions)."
 argument-hint: ACQUIRER TARGET
 ---
 

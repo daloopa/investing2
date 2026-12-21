@@ -1,6 +1,6 @@
 ---
 name: inflection
-description: Detect the most significant accelerations and decelerations across a company's P&L, segment and KPI series
+description: "Detect the most significant accelerations and decelerations across a company's P&L, segment and KPI series. Use when asked what is inflecting, turning or changing trend at a company. Don't use for a full quarter analysis (earnings-review), screening many companies (screen), or scoring thesis pillars (thesis-tracker)."
 argument-hint: TICKER
 ---
 

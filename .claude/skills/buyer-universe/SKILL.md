@@ -1,6 +1,6 @@
 ---
 name: buyer-universe
-description: Potential acquirer screen with capacity to pay, strategic fit, and likelihood tiers
+description: "Potential acquirer screen for a target company: strategic and financial buyers ranked by capacity to pay, strategic fit and likelihood. Use when asked who could buy a company or to build a buyer list for a sell-side process. Don't use for historical deal multiples (precedent-transactions), accretion/dilution of one specific deal (merger-model), or activist vulnerability (activism)."
 argument-hint: TICKER
 ---
 

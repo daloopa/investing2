@@ -1,6 +1,6 @@
 ---
 name: supply-chain
-description: Interactive supply chain dashboard mapping suppliers, customers, and financial interdependencies
+description: "Interactive supply chain dashboard mapping a company's suppliers, customers and financial interdependencies. Use when asked who a company buys from and sells to, or how exposed it is to its supply chain. Don't use for the cost breakdown of one product (bom), the effect of a specific earnings report on related companies (read-across), or a peer comparison (industry)."
 argument-hint: TICKER
 ---
 

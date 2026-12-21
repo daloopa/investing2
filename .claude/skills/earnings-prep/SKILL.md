@@ -1,6 +1,6 @@
 ---
 name: earnings-prep
-description: Pre-earnings preparation note for the night before a company reports
+description: "Pre-earnings preparation note written before a company reports: what to watch, the guidance-implied bar, key debates and questions. Use when asked to prepare for an upcoming earnings release. Don't use for results that are already out (earnings-flash for a quick read, earnings-review for the full analysis), or long-run guidance accuracy (guidance-tracker)."
 argument-hint: TICKER
 ---
 

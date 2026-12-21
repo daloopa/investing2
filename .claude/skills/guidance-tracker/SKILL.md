@@ -1,6 +1,6 @@
 ---
 name: guidance-tracker
-description: Track management guidance accuracy over time and derive the guidance-implied bar for a given company
+description: "Track management guidance against actual results over time and derive the bar that current guidance implies. Use when asked how accurate or conservative a company's guidance has been, or what guidance implies for the coming quarter. Don't use for a full quarter analysis (earnings-review), changes in management language (call-diff), or scoring an investment thesis (thesis-tracker)."
 argument-hint: TICKER
 ---
 

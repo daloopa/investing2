@@ -1,6 +1,6 @@
 ---
 name: industry
-description: Cross-company industry comparison across multiple tickers
+description: "Cross-company industry comparison across several tickers: growth, margins, KPIs and relative positioning. Use when asked to compare companies in a sector or to rank peers operationally. Don't use for a peer-multiple valuation of one target (comps), an Excel comp workbook (comp-sheet), an idea screen for longs and shorts (screen), or how one company's results affect others (read-across)."
 argument-hint: TICKER1 TICKER2 ...
 ---
 

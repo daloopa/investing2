@@ -1,6 +1,6 @@
 ---
 name: comp-sheet
-description: Build an industry comp sheet Excel model with deep operational KPIs
+description: "Build an Excel comp sheet workbook for an industry peer group with deep operational KPIs and formulas. Use when asked for a comps spreadsheet, a peer KPI workbook, or an .xlsx to keep working in. Don't use for a quick peer-multiple valuation in a report (comps), a written cross-company comparison (industry), or a single-company model (build-model)."
 argument-hint: TICKER
 ---
 

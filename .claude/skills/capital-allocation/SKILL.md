@@ -1,6 +1,6 @@
 ---
 name: capital-allocation
-description: Deep dive into capital deployment, buybacks, dividends, and shareholder yield
+description: "Deep dive into how a company deploys capital: capex, M&A, buybacks, dividends, debt paydown and shareholder yield. Use when asked how management allocates capital or how effective buybacks and dividends have been. Don't use for debt structure and refinancing risk (credit), working capital efficiency (working-capital), or activist vulnerability (activism)."
 argument-hint: TICKER
 ---
 
