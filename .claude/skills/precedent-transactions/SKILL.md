@@ -1,6 +1,6 @@
 ---
 name: precedent-transactions
-description: Precedent M&A transactions analysis with deal multiples and acquisition history
+description: "Precedent M&A transactions analysis: comparable deals, deal multiples, premiums and the acquisition value they imply. Use when asked for precedent deals or transaction comps for a company or sector. Don't use for public trading multiples (comps), accretion/dilution of a specific deal (merger-model), or a list of potential acquirers (buyer-universe)."
 argument-hint: TICKER
 ---
 

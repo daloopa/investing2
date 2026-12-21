@@ -1,6 +1,6 @@
 ---
 name: sotp
-description: Sum-of-the-parts valuation with segment multiples, conglomerate discount, and stub analysis
+description: "Sum-of-the-parts valuation with segment multiples, conglomerate discount and stub analysis. Use when asked to value a multi-segment company by its parts or to assess a break-up. Don't use for single-segment companies, a whole-company DCF (dcf), or a summary across several valuation methods (football-field)."
 argument-hint: TICKER
 ---
 

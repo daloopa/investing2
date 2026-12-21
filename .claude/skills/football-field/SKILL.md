@@ -1,6 +1,6 @@
 ---
 name: football-field
-description: Football field valuation summary combining DCF, comps, precedents, SOTP, LBO, and trading range
+description: "Football field valuation summary that combines DCF, trading comps, precedent transactions, SOTP, LBO and the trading range into one chart of value ranges. Use when asked for a valuation summary across methods or a football field chart. Don't use for a single valuation method (dcf, comps, precedent-transactions, sotp or lbo), or scenario cases (bull-bear)."
 argument-hint: TICKER
 ---
 

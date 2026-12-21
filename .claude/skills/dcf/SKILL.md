@@ -1,6 +1,6 @@
 ---
 name: dcf
-description: Discounted cash flow valuation with sensitivity analysis
+description: "Discounted cash flow valuation with WACC, terminal value and sensitivity analysis for one public company. Use when asked to build a DCF or estimate intrinsic value. Don't use for what the current price already implies (reverse-dcf), peer-multiple valuation (comps), a summary of several valuation methods (football-field), or general finance definitions."
 argument-hint: TICKER
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: initiate
-description: Initiate coverage — generate both research note (.html) and Excel model (.xlsx)
+description: "Initiate coverage on a company: produce both the HTML research note and the Excel model from one shared data pull. Use when asked to initiate coverage or for a full note plus model together. Don't use for the note alone (research-note), the model alone (build-model), or a persistent knowledge base (knowledge-base)."
 argument-hint: TICKER
 ---
 

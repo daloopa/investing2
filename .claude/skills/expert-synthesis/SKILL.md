@@ -1,6 +1,6 @@
 ---
 name: expert-synthesis
-description: Synthesis of expert call transcripts triangulated against management commentary and reported numbers
+description: "Synthesis of expert call transcripts for a company, triangulated against management commentary and reported numbers. Use when asked what experts or former employees are saying and the user's Daloopa account has expert call transcripts enabled. Don't use for management's own earnings call language (call-diff), or when expert transcripts are not enabled for the account."
 argument-hint: TICKER
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: activism
-description: Activist vulnerability assessment — performance gaps, likely activist playbook, and defense analysis
+description: "Activist vulnerability assessment with Daloopa data: performance gaps versus peers, the likely activist playbook, and defense analysis. Use when asked whether a public company is an activist target or how it would defend against a campaign. Don't use for acquirer screens (buyer-universe), general capital return analysis (capital-allocation), or questions about activism in general."
 argument-hint: TICKER
 ---
 

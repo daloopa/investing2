@@ -1,6 +1,6 @@
 ---
 name: screen
-description: Idea-generation screen across a universe of companies for long and short candidates
+description: "Idea-generation screen across a universe of companies for long and short candidates, using Daloopa fundamentals and KPIs. Use when asked to screen or rank a list, sector or universe for ideas. Don't use for a detailed comparison of a few named peers (industry), a buyer list (buyer-universe), or analysis of a single company."
 argument-hint: TICKER1 TICKER2 ... [criteria] or a seed TICKER plus "industry"
 ---
 

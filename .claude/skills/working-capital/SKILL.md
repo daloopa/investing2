@@ -1,6 +1,6 @@
 ---
 name: working-capital
-description: Cash conversion cycle and working capital deep-dive — component trends, growth drag, and free cash flow at stable working capital
+description: "Cash conversion cycle and working capital deep dive: receivables, inventory and payables trends, growth drag, and free cash flow at stable working capital. Use when asked about working capital, cash conversion or DSO/DIO/DPO. Don't use for earnings quality broadly (forensic), debt and liquidity (credit), or capital return policy (capital-allocation)."
 argument-hint: TICKER
 ---
 

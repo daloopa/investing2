@@ -1,6 +1,6 @@
 ---
 name: build-model
-description: Build a multi-tab Excel financial model
+description: "Build a multi-tab Excel financial model (three statements, segments, KPIs, projections) for one public company from Daloopa data. Use when asked to build a new operating model or forecast model from scratch. Don't use for editing or repairing an existing workbook (fix-debug-audit), copying an existing template to a new company (port-replicate-model), a multi-company comp workbook (comp-sheet), or a valuation-only output such as dcf or lbo."
 argument-hint: TICKER
 ---
 

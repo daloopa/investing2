@@ -1,6 +1,6 @@
 ---
 name: earnings-review
-description: Full earnings analysis of the latest reported quarter for a given company
+description: "Full earnings analysis of the latest reported quarter: results versus prior periods and guidance, segment and KPI trends, margin drivers and outlook changes. Use when asked to review or analyze a company's most recent earnings in depth. Don't use for a quick first read on the day of the print (earnings-flash), preparation before the print (earnings-prep), or a language comparison between calls (call-diff)."
 argument-hint: TICKER
 ---
 

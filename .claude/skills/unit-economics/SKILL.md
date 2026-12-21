@@ -1,6 +1,6 @@
 ---
 name: unit-economics
-description: Bottoms-up unit economics decomposition for any public company
+description: "Bottoms-up unit economics decomposition for a public company: revenue and cost per unit, customer, store or subscriber, and contribution margin. Use when asked about unit economics, LTV/CAC, or per-unit profitability. Don't use for the component cost of one hardware product (bom), company-level margin trends in a quarter (earnings-review), or working capital (working-capital)."
 argument-hint: TICKER
 ---
 

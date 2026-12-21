@@ -1,6 +1,6 @@
 ---
 name: port-replicate-model
-description: Replicate an existing model/template for a new company, linked to the user's data tab
+description: "Replicate an existing Excel model or template for a new company, keeping the user's layout and linking it to their data tab. Use when the user supplies a workbook and asks to port, copy or roll it to another ticker. Don't use for building a model with no template (build-model), repairing a model (fix-debug-audit), or a multi-company comp workbook (comp-sheet)."
 argument-hint: "TICKER [instructions]"
 ---
 

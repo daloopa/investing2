@@ -1,6 +1,6 @@
 ---
 name: read-across
-description: Read-across from a company's latest results to its suppliers, customers, and peers
+description: "Read-across from one company's latest results to its suppliers, customers and peers. Use when asked what a company's earnings mean for other companies. Don't use for analysis of the reporting company itself (earnings-review), a supply chain map without a results event (supply-chain), or a general sector comparison (industry)."
 argument-hint: TICKER
 ---
 

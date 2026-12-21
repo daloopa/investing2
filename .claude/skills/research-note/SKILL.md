@@ -1,6 +1,6 @@
 ---
 name: research-note
-description: Generate a professional HTML research note
+description: "Generate a professional HTML research note on one public company: thesis, financial analysis, valuation, risks and monitoring. Use when asked for a research note, report or write-up on a company. Don't use for a one-page snapshot (tearsheet), a note plus Excel model together (initiate), a single-quarter analysis (earnings-review), or a pitch deck (ib-deck)."
 argument-hint: TICKER
 ---
 

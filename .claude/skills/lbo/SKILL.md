@@ -1,6 +1,6 @@
 ---
 name: lbo
-description: Leveraged buyout analysis with sources & uses, debt schedule, sponsor returns, and LBO floor valuation
+description: "Leveraged buyout analysis with sources and uses, debt schedule, sponsor returns and an LBO floor valuation. Use when asked whether a company could be taken private, what a sponsor could pay, or for an LBO model. Don't use for a strategic merger of two public companies (merger-model), standalone credit analysis (credit), or a list of likely buyers (buyer-universe)."
 argument-hint: TICKER
 ---
 
