@@ -7,7 +7,7 @@ Usage:
 Output:
     templates/research_note.docx
 
-The generated .docx contains Jinja2 template tags that docxtpl processes at
+The generated .docx contains Jinja2 template tags that docform processes at
 render time (see infra/docx_renderer.py). Three kinds of slot are used:
 
     {{p key }}   a paragraph of its own, replaced by a Subdoc: narrative text
@@ -146,7 +146,7 @@ def _inline_line(doc, parts, color=None, alignment=None, bold_labels=False):
     """A paragraph mixing fixed text with {{r key }} slots.
 
     `parts` is a list of strings; a string that is a key in INLINE_KEYS becomes
-    a {{r key }} tag in a run of its own (docxtpl requires that), anything else
+    a {{r key }} tag in a run of its own (docform requires that), anything else
     is literal text.
     """
     para = doc.add_paragraph()
