@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render a Word document from a docxtpl template and a context JSON file.
+"""Render a Word document from a docform template and a context JSON file.
 
 How context values are rendered
 -------------------------------
@@ -32,7 +32,7 @@ import os
 import re
 import sys
 
-from docxtpl import DocxTemplate, InlineImage, RichText
+from docform import DocxTemplate, InlineImage, RichText
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
